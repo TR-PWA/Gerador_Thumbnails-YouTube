@@ -1,520 +1,755 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Image as ImageIcon, Download, Wand2, Link as LinkIcon, AlertCircle, ChevronRight, ChevronLeft, Loader2, MousePointer2 } from 'lucide-react';
-
-// Chave da API (será injetada pelo ambiente)
-const apiKey = "";
-
-// --- GERAÇÃO DOS 10 ESTILOS VIRAIS ---
-const thumbnailStyles = [
-  { id: 0, name: "Clássico Viral (MrBeast)", font: 'Impact, sans-serif', layout: 'angled-center', boxStyle: 'transparent', palette: { main: '#FFFFFF', stroke: '#000000', box: 'transparent', sub: '#FFD700', shadow: 'rgba(0,0,0,0.8)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-right' },
-  { id: 1, name: "Alerta Vermelho (Drama/Notícia)", font: 'Impact, sans-serif', layout: 'left', boxStyle: 'skewed', palette: { main: '#FFFFFF', stroke: '#000000', box: '#E60000', sub: '#FFD700', shadow: 'rgba(0,0,0,0.9)' }, hlTheme: 'dark', badgeLayout: 'split' },
-  { id: 2, name: "Guru Financeiro (Autoridade)", font: '"Arial Black", sans-serif', layout: 'left-boxed', boxStyle: 'solid', palette: { main: '#FFFFFF', stroke: 'transparent', box: '#00B140', sub: '#FFEA00', shadow: 'rgba(0,0,0,0.4)' }, hlTheme: 'light', badgeLayout: 'stacked-right' },
-  { id: 3, name: "Curiosidade Max (Amarelo)", font: 'Impact, sans-serif', layout: 'center', boxStyle: 'transparent', palette: { main: '#FFEA00', stroke: '#000000', box: 'transparent', sub: '#FFFFFF', shadow: 'rgba(0,0,0,0.9)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-left' },
-  { id: 4, name: "Tech Review (Minimalista)", font: '"Arial Black", sans-serif', layout: 'center-bottom', boxStyle: 'solid', palette: { main: '#FFFFFF', stroke: 'transparent', box: '#111111', sub: '#00A8FF', shadow: 'rgba(0,0,0,0.8)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-right' },
-  { id: 5, name: "Neon Gamer (Cores Vibrantes)", font: '"Arial Black", sans-serif', layout: 'angled-left', boxStyle: 'transparent', palette: { main: '#00FFFF', stroke: '#000000', box: 'transparent', sub: '#FF00FF', shadow: 'rgba(0,255,255,0.4)' }, hlTheme: 'dark', badgeLayout: 'grouped-bottom-left' },
-  { id: 6, name: "Corte de Podcast", font: '"Arial Black", sans-serif', layout: 'top-center', boxStyle: 'solid', palette: { main: '#111111', stroke: 'transparent', box: '#FFEA00', sub: '#FFFFFF', shadow: 'rgba(0,0,0,0.2)' }, hlTheme: 'dark', badgeLayout: 'split' },
-  { id: 7, name: "Mistério / Iceberg", font: 'Impact, sans-serif', layout: 'center', boxStyle: 'transparent', palette: { main: '#39FF14', stroke: '#000000', box: 'transparent', sub: '#FFFFFF', shadow: 'rgba(57,255,20,0.3)' }, hlTheme: 'dark', badgeLayout: 'grouped-bottom-left' },
-  { id: 8, name: "Tutorial Expresso", font: '"Arial Black", sans-serif', layout: 'left-boxed', boxStyle: 'skewed', palette: { main: '#FFFFFF', stroke: 'transparent', box: '#0055FF', sub: '#FFEA00', shadow: 'rgba(0,0,0,0.5)' }, hlTheme: 'light', badgeLayout: 'stacked-right' },
-  { id: 9, name: "Impacto Total (Sem Firulas)", font: 'Impact, sans-serif', layout: 'angled-right', boxStyle: 'transparent', palette: { main: '#FFFFFF', stroke: '#000000', box: 'transparent', sub: '#FF3333', shadow: 'rgba(0,0,0,0.9)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-left' }
-];
-
-export default function App() {
-  // Estados de Texto
-  const [textMain, setTextMain] = useState('COMO\nVIRALIZAR');
-  const [textSub, setTextSub] = useState('O SEGREDO REVELADO');
-  const [hl1, setHl1] = useState('NOVO MÉTODO');
-  const [hl2, setHl2] = useState('2024');
-
-  // Estados de Imagem
-  const [bgUrl, setBgUrl] = useState('');
-  const [bgImageObj, setBgImageObj] = useState(null);
-  const [customUrlInput, setCustomUrlInput] = useState('');
-  
-  // Estados de Controle Geral
-  const [currentStyle, setCurrentStyle] = useState(0);
-  const [isLoadingAi, setIsLoadingAi] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-
-  // --- NOVOS ESTADOS: MODO LIVRE (TRANSFORMS) ---
-  const [activeElement, setActiveElement] = useState(null);
-  const [transforms, setTransforms] = useState({
-    main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-    sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-    hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-    hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-  });
-  
-  const canvasRef = useRef(null);
-  const hitZones = useRef({});
-  const defaultPositions = useRef({});
-
-  // Resetar transforms sempre que mudar o estilo base
-  useEffect(() => {
-    setTransforms({
-      main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-      sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-      hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-      hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-    });
-    setActiveElement(null);
-  }, [currentStyle]);
-
-  // Carregar imagem de fundo
-  useEffect(() => {
-    if (!bgUrl) { setBgImageObj(null); return; }
-    const img = new Image();
-    img.crossOrigin = "Anonymous";
-    img.onload = () => { setBgImageObj(img); setErrorMsg(''); };
-    img.onerror = () => {
-      setErrorMsg('Erro ao carregar a imagem. O link pode estar quebrado ou bloquear o uso externo (CORS).');
-      setBgImageObj(null);
-    };
-    img.src = bgUrl;
-  }, [bgUrl]);
-
-  // Função principal de desenho no Canvas
-  const drawCanvas = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const width = 1280;
-    const height = 720;
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     
-    ctx.clearRect(0, 0, width, height);
+    <!-- Meta tags PWA para iOS -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ThumbMaker">
     
-    // Fundo
-    ctx.fillStyle = '#1a1a1a';
-    ctx.fillRect(0, 0, width, height);
-
-    if (bgImageObj) {
-      const imgRatio = bgImageObj.width / bgImageObj.height;
-      const canvasRatio = width / height;
-      let drawWidth = width, drawHeight = height, offsetX = 0, offsetY = 0;
-
-      if (imgRatio > canvasRatio) {
-        drawWidth = height * imgRatio;
-        offsetX = (width - drawWidth) / 2;
-      } else {
-        drawHeight = width / imgRatio;
-        offsetY = (height - drawHeight) / 2;
-      }
-      ctx.drawImage(bgImageObj, offsetX, offsetY, drawWidth, drawHeight);
-      
-      const gradient = ctx.createRadialGradient(width/2, height/2, height/3, width/2, height/2, height);
-      gradient.addColorStop(0, 'rgba(0,0,0,0)');
-      gradient.addColorStop(1, 'rgba(0,0,0,0.6)');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, height);
-    } else {
-      ctx.fillStyle = '#2d3748';
-      ctx.fillRect(0, 0, width, height);
-      ctx.save();
-      ctx.translate(width/2, height/2);
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      for(let i=0; i<12; i++){
-        ctx.rotate(Math.PI / 6);
-        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(width, -100); ctx.lineTo(width, 100); ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    const style = thumbnailStyles[currentStyle];
+    <title>ThumbMaker Pro</title>
     
-    // Configurações Base do Layout
-    let startX, startY, align, angle, mainSize, subSize;
-    switch (style.layout) {
-      case 'angled-center': startX = width / 2; startY = height / 2 - 120; align = 'center'; angle = -4; mainSize = 160; subSize = 90; break;
-      case 'left-boxed': startX = 80; startY = 120; align = 'left'; angle = 0; mainSize = 130; subSize = 80; break;
-      case 'left': startX = 80; startY = 150; align = 'left'; angle = 0; mainSize = 150; subSize = 90; break;
-      case 'angled-left': startX = 100; startY = 200; align = 'left'; angle = -6; mainSize = 150; subSize = 90; break;
-      case 'center-bottom': startX = width / 2; startY = height - 300; align = 'center'; angle = 0; mainSize = 130; subSize = 80; break;
-      case 'top-center': startX = width / 2; startY = 80; align = 'center'; angle = 0; mainSize = 130; subSize = 80; break;
-      case 'center': startX = width / 2; startY = height / 2 - 100; align = 'center'; angle = 0; mainSize = 160; subSize = 90; break;
-      case 'angled-right': startX = width - 80; startY = 150; align = 'right'; angle = 5; mainSize = 150; subSize = 90; break;
-      default: startX = 80; startY = 150; align = 'left'; angle = 0; mainSize = 140; subSize = 80; break;
-    }
-
-    // 1. Pré-Cálculos para Auto-escala
-    let safeMargin = 80;
-    let maxAllowedWidth = align === 'left' ? width - safeMargin - startX : align === 'right' ? startX - safeMargin : Math.min(startX - safeMargin, width - safeMargin - startX) * 2;
-
-    const mainLines = textMain.split(/\r?\n|\\n/);
-    const mainLinesData = [];
-    let totalMainHeight = 0;
-
-    mainLines.forEach(line => {
-      if (!line.trim()) return;
-      let finalSize = mainSize;
-      ctx.font = `italic bold ${finalSize}px ${style.font}`;
-      let metrics = ctx.measureText(line.toUpperCase());
-      if (metrics.width > maxAllowedWidth) {
-        finalSize = Math.floor(mainSize * (maxAllowedWidth / metrics.width));
-        ctx.font = `italic bold ${finalSize}px ${style.font}`;
-        metrics = ctx.measureText(line.toUpperCase());
-      }
-      const boxH = finalSize + (finalSize * 0.3);
-      const advY = boxH + (finalSize * 0.05);
-      mainLinesData.push({ text: line.toUpperCase(), finalSize, boxHeight: boxH, advanceY: advY, metrics });
-      totalMainHeight += advY;
-    });
-
-    let subData = null;
-    let totalSubHeight = 0;
-    if (textSub && textSub.trim() !== '') {
-      let finalSize = subSize;
-      ctx.font = `italic bold ${finalSize}px ${style.font}`;
-      let metrics = ctx.measureText(textSub.toUpperCase());
-      if (metrics.width > maxAllowedWidth) {
-        finalSize = Math.floor(subSize * (maxAllowedWidth / metrics.width));
-        ctx.font = `italic bold ${finalSize}px ${style.font}`;
-        metrics = ctx.measureText(textSub.toUpperCase());
-      }
-      const boxH = finalSize + (finalSize * 0.3);
-      const advY = boxH + (finalSize * 0.05);
-      subData = { text: textSub.toUpperCase(), finalSize, boxHeight: boxH, advanceY: advY, metrics };
-      totalSubHeight = advY;
-    }
-
-    // Centralização Vertical Base
-    let blockStartY = startY;
-    let totalBlockHeight = totalMainHeight + (subData ? totalSubHeight + 15 : 0);
-    if (style.layout === 'center' || style.layout === 'angled-center') blockStartY = (height / 2) - (totalBlockHeight / 2);
-    if (blockStartY + totalBlockHeight > height - 160) blockStartY = height - 160 - totalBlockHeight;
-    if (blockStartY < 60) blockStartY = 60;
-
-    // --- CÁLCULO DAS POSIÇÕES PADRÃO (DEFAULTS) ---
-    defaultPositions.current.main = { x: startX, y: blockStartY, rot: angle, scale: 1 };
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
     
-    // Subtext offset baseado na rotação e altura do principal
-    const subRad = angle * Math.PI / 180;
-    const subOffsetY = totalMainHeight + 15;
-    defaultPositions.current.sub = { 
-      x: startX - Math.sin(subRad) * subOffsetY, 
-      y: blockStartY + Math.cos(subRad) * subOffsetY, 
-      rot: angle, scale: 1 
-    };
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
 
-    // Helper de Badges para calcular defaults
-    const getBadgeWidth = (text, scale) => {
-      if (!text) return 0;
-      ctx.save(); ctx.font = `bold ${50 * scale}px Arial`; const w = ctx.measureText(text.toUpperCase()).width; ctx.restore();
-      return w + (60 * scale);
-    };
-    const w1 = getBadgeWidth(hl1, 1);
-    const w2 = getBadgeWidth(hl2, 0.9);
-    let b1X, b1Y, b2X, b2Y, r1 = 15, r2 = -10;
+    <!-- O Manifest será injetado dinamicamente via JS -->
+    <link id="manifest-link" rel="manifest">
 
-    switch (style.badgeLayout) {
-      case 'grouped-top-left': b1X = 100 + w1/2; b1Y = 120; b2X = b1X + w1/2 + w2/2 - 15; b2Y = 140; r1 = -6; r2 = 5; break;
-      case 'grouped-top-right': b2X = width - 100 - w2/2; b2Y = 140; b1X = b2X - w2/2 - w1/2 + 15; b1Y = 120; r1 = -5; r2 = 8; break;
-      case 'grouped-bottom-left': b1X = 100 + w1/2; b1Y = height - 150; b2X = b1X + w1/2 + w2/2 - 15; b2Y = height - 120; r1 = -8; r2 = 5; break;
-      case 'stacked-right': b1X = width - Math.max(w1, w2)/2 - 80; b1Y = 120; b2X = b1X; b2Y = 220; r1 = 6; r2 = -4; break;
-      case 'split': default:
-        b1X = align === 'left' ? width - 200 : align === 'right' ? 200 : 250; b1Y = 120;
-        b2X = align === 'left' ? width - 250 : 250; b2Y = height - 150;
-        if (align === 'right') b2X = 250;
-        r1 = 15; r2 = -10; break;
-    }
-
-    defaultPositions.current.hl1 = { x: b1X, y: b1Y, rot: r1, scale: 1 };
-    defaultPositions.current.hl2 = { x: b2X, y: b2Y, rot: r2, scale: 0.9 };
-
-    // Limpar Zonas de Clique (Hit Zones)
-    hitZones.current = {};
-
-    // Função para pegar Transform Ativo ou Default
-    const getProps = (id) => transforms[id].active ? transforms[id] : defaultPositions.current[id];
-
-    // Função Genérica de Desenhar Linha de Texto
-    const drawLine = (data, color, bgBox, isSub, localY, alignMode) => {
-      ctx.font = `italic bold ${data.finalSize}px ${style.font}`;
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = alignMode;
-
-      let localX = isSub ? (alignMode === 'left' ? 20 : alignMode === 'right' ? -20 : 0) : 0;
-      let bgX = alignMode === 'left' ? localX : alignMode === 'center' ? localX - data.metrics.width/2 : localX - data.metrics.width;
-
-      const paddingX = data.finalSize * 0.25;
-      const skewAmt = data.finalSize * 0.15;
-      const textY = localY + (data.boxHeight / 2);
-
-      if (bgBox !== 'transparent') {
-        ctx.fillStyle = bgBox;
-        if (style.boxStyle === 'skewed') {
-          ctx.beginPath(); ctx.moveTo(bgX - paddingX + skewAmt, localY); ctx.lineTo(bgX + data.metrics.width + paddingX + skewAmt, localY);
-          ctx.lineTo(bgX + data.metrics.width + paddingX - skewAmt, localY + data.boxHeight); ctx.lineTo(bgX - paddingX - skewAmt, localY + data.boxHeight); ctx.fill();
-        } else { ctx.fillRect(bgX - paddingX, localY, data.metrics.width + paddingX*2, data.boxHeight); }
-      }
-
-      ctx.shadowColor = style.palette.shadow || 'rgba(0,0,0,0.8)';
-      ctx.shadowBlur = data.finalSize * 0.15; ctx.shadowOffsetX = data.finalSize * 0.05; ctx.shadowOffsetY = data.finalSize * 0.05;
-
-      if (style.palette.stroke !== 'transparent') {
-        ctx.lineWidth = data.finalSize * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = style.palette.stroke; ctx.strokeText(data.text, localX, textY);
-      }
-      ctx.shadowColor = 'transparent'; ctx.fillStyle = color; ctx.fillText(data.text, localX, textY);
-    };
-
-    // --- RENDERIZAR MAIN TEXT ---
-    if (textMain && mainLinesData.length > 0) {
-      const p = getProps('main');
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
-      
-      let currentLocalY = 0;
-      let maxW = 0;
-      mainLinesData.forEach(data => {
-        drawLine(data, style.palette.main, style.palette.box, false, currentLocalY, align);
-        maxW = Math.max(maxW, data.metrics.width);
-        currentLocalY += data.advanceY;
-      });
-
-      // Calcular centro do bloco para a área de clique
-      let cx = align === 'left' ? maxW/2 : align === 'right' ? -maxW/2 : 0;
-      hitZones.current.main = {
-        x: p.x + (cx * Math.cos(p.rot * Math.PI/180)) - ((totalMainHeight/2) * Math.sin(p.rot * Math.PI/180)),
-        y: p.y + (cx * Math.sin(p.rot * Math.PI/180)) + ((totalMainHeight/2) * Math.cos(p.rot * Math.PI/180)),
-        r: Math.max(maxW, totalMainHeight) / 2 + 40
-      };
-      ctx.restore();
-    }
-
-    // --- RENDERIZAR SUB TEXT ---
-    if (textSub && subData) {
-      const p = getProps('sub');
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
-      
-      drawLine(subData, style.palette.sub, 'transparent', true, 0, align);
-      
-      let maxW = subData.metrics.width;
-      let cx = align === 'left' ? maxW/2 + 20 : align === 'right' ? -maxW/2 - 20 : 0;
-      hitZones.current.sub = {
-        x: p.x + (cx * Math.cos(p.rot * Math.PI/180)) - ((totalSubHeight/2) * Math.sin(p.rot * Math.PI/180)),
-        y: p.y + (cx * Math.sin(p.rot * Math.PI/180)) + ((totalSubHeight/2) * Math.cos(p.rot * Math.PI/180)),
-        r: Math.max(maxW, totalSubHeight) / 2 + 30
-      };
-      ctx.restore();
-    }
-
-    // --- RENDERIZAR BADGES (DESTAQUES) ---
-    const drawInteractiveBadge = (text, id, baseScale) => {
-      if (!text) return;
-      const p = getProps(id);
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale); // Escala combinada
-      
-      const isDark = style.hlTheme === 'dark';
-      const bgColor = isDark ? '#111' : '#FFF';
-      const textColor = isDark ? '#FFF' : '#111';
-      
-      ctx.font = `bold ${50 * baseScale}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const met = ctx.measureText(text); const pad = 30 * baseScale;
-      
-      ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
-      ctx.fillStyle = bgColor; ctx.beginPath(); ctx.roundRect(-met.width/2 - pad, - (50*baseScale)/2 - pad, met.width + pad*2, 50*baseScale + pad*2, 40); ctx.fill();
-      
-      ctx.shadowColor = 'transparent'; ctx.lineWidth = 6 * baseScale; ctx.strokeStyle = style.palette.sub; ctx.stroke();
-      ctx.fillStyle = textColor; ctx.fillText(text.toUpperCase(), 0, 0);
-      
-      hitZones.current[id] = { x: p.x, y: p.y, r: 60 * baseScale * p.scale + 30 };
-      ctx.restore();
-    };
-
-    drawInteractiveBadge(hl1, 'hl1', 1);
-    drawInteractiveBadge(hl2, 'hl2', 0.9);
-
-    // --- DESENHAR INDICADOR VISUAL DO ELEMENTO SELECIONADO ---
-    if (activeElement && hitZones.current[activeElement]) {
-      const hz = hitZones.current[activeElement];
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
-      ctx.lineWidth = 4;
-      ctx.setLineDash([15, 10]);
-      ctx.strokeStyle = '#FF3366';
-      ctx.stroke();
-      // Fundo semi-transparente pra destacar
-      ctx.fillStyle = 'rgba(255, 51, 102, 0.1)';
-      ctx.fill();
-      ctx.restore();
-    }
-
-  }, [textMain, textSub, hl1, hl2, bgImageObj, currentStyle, transforms, activeElement]);
-
-  useEffect(() => { drawCanvas(); }, [drawCanvas]);
-
-  // Função que detecta cliques no Canvas
-  const handleCanvasClick = (e) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    
-    // Calcula as coordenadas reais do mouse em relação ao tamanho interno 1280x720
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const mouseX = (e.clientX - rect.left) * scaleX;
-    const mouseY = (e.clientY - rect.top) * scaleY;
-
-    let clickedId = null;
-    let minDist = Infinity;
-
-    // Procura o elemento mais próximo do clique
-    Object.entries(hitZones.current).forEach(([id, zone]) => {
-      const dist = Math.hypot(mouseX - zone.x, mouseY - zone.y);
-      if (dist < zone.r && dist < minDist) {
-        minDist = dist;
-        clickedId = id;
-      }
-    });
-
-    if (clickedId) {
-      setActiveElement(clickedId);
-      // Se ainda não estava ativo nas transformações, ativa puxando a posição default
-      if (!transforms[clickedId].active) {
-        setTransforms(prev => ({
-          ...prev,
-          [clickedId]: { ...defaultPositions.current[clickedId], active: true }
-        }));
-      }
-    } else {
-      setActiveElement(null); // Clique fora fecha a janela
-    }
-  };
-
-  // Atualizador das barrinhas
-  const handleTransformChange = (field, value) => {
-    if (!activeElement) return;
-    setTransforms(prev => ({
-      ...prev,
-      [activeElement]: {
-        ...prev[activeElement],
-        [field]: parseFloat(value)
-      }
-    }));
-  };
-
-  const handleGenerateAI = async () => { /* ... IA mantida ... */ };
-  const handleLoadCustomUrl = () => { /* ... URL mantida ... */ };
-  const handleDownload = () => { /* ... Download mantido ... */ };
-
-  return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col md:flex-row font-sans">
-      
-      {/* PAINEL LATERAL DE CONTROLE */}
-      <div className="w-full md:w-[400px] bg-gray-900 border-r border-gray-800 flex flex-col h-screen overflow-y-auto shrink-0 shadow-2xl z-10">
-        <div className="p-6">
-          <h1 className="text-2xl font-black mb-1 flex items-center text-red-500 tracking-tight">
-            <ImageIcon className="mr-2" /> ThumbMaker Pro
-          </h1>
-          <p className="text-sm text-gray-400 mb-8">Gerador de capas de alta conversão</p>
-
-          <div className="space-y-4 mb-8">
-            <h2 className="text-xs font-bold uppercase text-gray-500 tracking-wider">Conteúdo da Capa</h2>
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1">Texto Principal (Problema)</label>
-              <textarea rows={2} value={textMain} onChange={(e) => setTextMain(e.target.value)}
-                className="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white focus:ring-2 focus:ring-red-500 outline-none resize-none" placeholder="Ex: COMO VIRALIZAR" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1">Sub-Texto (Sintoma/Promessa)</label>
-              <textarea rows={2} value={textSub} onChange={(e) => setTextSub(e.target.value)}
-                className="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white focus:ring-2 focus:ring-red-500 outline-none resize-none" placeholder="Ex: O SEGREDO REVELADO" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">Destaque 1</label>
-                <input type="text" value={hl1} onChange={(e) => setHl1(e.target.value)} className="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white outline-none" placeholder="Ex: NOVO" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">Destaque 2</label>
-                <input type="text" value={hl2} onChange={(e) => setHl2(e.target.value)} className="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white outline-none" placeholder="Ex: 2024" />
-              </div>
-            </div>
-          </div>
-
-          <hr className="border-gray-800 my-6" />
-
-          {/* ESTILOS E DOWNLOAD */}
-          <div className="space-y-4 pb-12">
-            <h2 className="text-xs font-bold uppercase text-gray-500 tracking-wider">Estilo e Exportação</h2>
-            <div className="flex items-center justify-between bg-gray-800 rounded-lg p-2 border border-gray-700">
-              <button onClick={() => setCurrentStyle(s => s > 0 ? s - 1 : 9)} className="p-2 hover:bg-gray-700 rounded transition text-gray-300"><ChevronLeft /></button>
-              <div className="text-center">
-                <span className="block text-sm font-bold text-white">Estilo {currentStyle + 1} de 10</span>
-                <span className="block text-xs text-green-400 font-medium">{thumbnailStyles[currentStyle].name}</span>
-              </div>
-              <button onClick={() => setCurrentStyle(s => (s + 1) % 10)} className="p-2 hover:bg-gray-700 rounded transition text-gray-300"><ChevronRight /></button>
-            </div>
-            
-            <p className="text-xs text-gray-400 flex items-center bg-gray-800/50 p-2 rounded border border-gray-700">
-              <MousePointer2 className="w-4 h-4 mr-2 text-blue-400" />
-              Dica: Clique sobre qualquer texto na imagem ao lado para mover, rotacionar ou mudar o tamanho livremente!
-            </p>
-
-            <button onClick={handleDownload} className="w-full bg-red-600 hover:bg-red-500 text-white font-black text-lg py-4 px-4 rounded-lg shadow-lg flex items-center justify-center transition mt-4 shadow-red-900/50 hover:shadow-red-500/50">
-              <Download className="mr-2" /> BAIXAR THUMBNAIL (1280x720)
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ÁREA DE PREVIEW E EDIÇÃO LIVRE */}
-      <div className="flex-1 bg-gray-950 p-4 md:p-8 flex items-center justify-center relative overflow-hidden">
+    <style>
+        /* Estilos adicionais e customização de scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #111827; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4B5563; }
         
-        <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none" style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
+        body { -webkit-tap-highlight-color: transparent; }
         
-        <div className="w-full max-w-[1280px] aspect-video relative rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 z-10 bg-black cursor-crosshair hover:ring-blue-500/50 transition-shadow">
-          <canvas 
-            ref={canvasRef} 
-            width={1280} 
-            height={720} 
-            onClick={handleCanvasClick}
-            className="w-full h-full object-contain block"
-          />
-        </div>
+        /* Animação do Modal */
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal-animate { animation: slideUp 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 font-sans min-h-screen flex flex-col md:flex-row overflow-hidden">
 
-        {/* MODAL FLUTUANTE DE AJUSTE (Aparece ao clicar em um texto) */}
-        {activeElement && (
-          <div className="absolute bottom-6 right-6 md:bottom-12 md:right-12 bg-gray-900/95 backdrop-blur-md border border-gray-600 p-5 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] z-30 w-[320px] animate-in slide-in-from-bottom-5">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="font-black text-white uppercase tracking-tight text-sm flex items-center">
-                <MousePointer2 className="w-4 h-4 mr-2 text-red-500" />
-                Ajustar: {
-                  activeElement === 'main' ? 'Texto Principal' :
-                  activeElement === 'sub' ? 'Sub-Texto' :
-                  activeElement === 'hl1' ? 'Destaque 1' : 'Destaque 2'
-                }
-              </h3>
-              <button onClick={() => setActiveElement(null)} className="text-gray-400 hover:text-white bg-gray-800 rounded-full p-1 transition">✕</button>
+    <!-- PAINEL LATERAL DE CONTROLE -->
+    <div class="w-full md:w-[400px] bg-gray-900 border-r border-gray-800 flex flex-col h-[50vh] md:h-screen overflow-y-auto shrink-0 shadow-2xl z-20 md:z-10 order-2 md:order-1 relative">
+        <div class="p-6 pb-32 md:pb-6">
+            <h1 class="text-2xl font-black mb-1 flex items-center text-red-500 tracking-tight">
+                <i data-lucide="image" class="mr-2"></i> ThumbMaker Pro
+            </h1>
+            <p class="text-sm text-gray-400 mb-6">Gerador de capas de alta conversão (PWA)</p>
+
+            <!-- Alertas -->
+            <div id="alert-error" class="hidden bg-red-900/50 border border-red-500 text-red-200 text-sm p-3 rounded-lg mb-6 items-start">
+                <i data-lucide="alert-circle" class="w-5 h-5 mr-2 shrink-0 mt-0.5"></i>
+                <span id="error-msg"></span>
             </div>
-            
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between"><label className="text-xs text-gray-400 font-bold mb-1">Mover Horizontal</label><span className="text-xs text-gray-500">{Math.round(transforms[activeElement].x)}</span></div>
-                <input type="range" min="-200" max="1480" value={transforms[activeElement].x} onChange={e => handleTransformChange('x', e.target.value)} className="w-full accent-red-500" />
-              </div>
-              <div>
-                <div className="flex justify-between"><label className="text-xs text-gray-400 font-bold mb-1">Mover Vertical</label><span className="text-xs text-gray-500">{Math.round(transforms[activeElement].y)}</span></div>
-                <input type="range" min="-200" max="920" value={transforms[activeElement].y} onChange={e => handleTransformChange('y', e.target.value)} className="w-full accent-red-500" />
-              </div>
-              <div>
-                <div className="flex justify-between"><label className="text-xs text-gray-400 font-bold mb-1">Rotação (Graus)</label><span className="text-xs text-gray-500">{Math.round(transforms[activeElement].rot)}°</span></div>
-                <input type="range" min="-180" max="180" value={transforms[activeElement].rot} onChange={e => handleTransformChange('rot', e.target.value)} className="w-full accent-red-500" />
-              </div>
-              <div>
-                <div className="flex justify-between"><label className="text-xs text-gray-400 font-bold mb-1">Tamanho (Escala)</label><span className="text-xs text-gray-500">{transforms[activeElement].scale.toFixed(1)}x</span></div>
-                <input type="range" min="0.3" max="3" step="0.1" value={transforms[activeElement].scale} onChange={e => handleTransformChange('scale', e.target.value)} className="w-full accent-red-500" />
-              </div>
+            <div id="alert-success" class="hidden bg-green-900/50 border border-green-500 text-green-200 text-sm p-3 rounded-lg mb-6">
+                <span id="success-msg"></span>
             </div>
-            
-            <button 
-              onClick={() => setTransforms(p => ({ ...p, [activeElement]: { active: false, x: 0, y: 0, rot: 0, scale: 1 } }))}
-              className="mt-5 w-full bg-gray-800 hover:bg-gray-700 text-xs font-bold py-2 rounded text-gray-300 transition"
-            >
-              VOLTAR PARA POSIÇÃO ORIGINAL
+
+            <!-- Botão de Instalação PWA (Mostrado apenas se compatível) -->
+            <button id="btnInstallPwa" class="hidden w-full mb-6 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg shadow-lg flex items-center justify-center transition">
+                <i data-lucide="download-cloud" class="mr-2 w-5 h-5"></i> Instalar Aplicativo
             </button>
-          </div>
-        )}
-      </div>
+
+            <!-- TEXTOS -->
+            <div class="space-y-4 mb-8">
+                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Conteúdo da Capa</h2>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Texto Principal (Problema)</label>
+                    <textarea id="input-textMain" rows="2" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white focus:ring-2 focus:ring-red-500 outline-none resize-none" placeholder="Ex: COMO VIRALIZAR"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-300 mb-1">Sub-Texto (Sintoma/Promessa)</label>
+                    <textarea id="input-textSub" rows="2" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white focus:ring-2 focus:ring-red-500 outline-none resize-none" placeholder="Ex: O SEGREDO REVELADO"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-300 mb-1">Destaque 1</label>
+                        <input id="input-hl1" type="text" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white outline-none" placeholder="Ex: NOVO">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-300 mb-1">Destaque 2</label>
+                        <input id="input-hl2" type="text" class="w-full bg-gray-800 border border-gray-700 rounded p-2 text-white outline-none" placeholder="Ex: 2024">
+                    </div>
+                </div>
+            </div>
+
+            <hr class="border-gray-800 my-6" />
+
+            <!-- FUNDO E IMAGEM -->
+            <div class="space-y-4 mb-8">
+                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Imagem de Fundo</h2>
+                <button id="btnGenerateAI" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold py-3 px-4 rounded-lg shadow-lg flex items-center justify-center transition">
+                    <i data-lucide="wand-2" class="mr-2" id="ai-icon"></i>
+                    <span id="ai-text">Gerar Fundo com IA</span>
+                </button>
+                <div class="flex items-center space-x-2 mt-4">
+                    <span class="h-px bg-gray-800 flex-1"></span>
+                    <span class="text-xs text-gray-500 uppercase font-bold">OU</span>
+                    <span class="h-px bg-gray-800 flex-1"></span>
+                </div>
+                <div class="flex space-x-2">
+                    <input id="input-customUrl" type="text" class="flex-1 bg-gray-800 border border-gray-700 rounded p-2 text-sm text-white focus:ring-2 focus:ring-gray-500 outline-none" placeholder="Cole link direto da imagem...">
+                    <button id="btnLoadUrl" class="bg-gray-700 hover:bg-gray-600 text-white p-2 rounded transition flex items-center justify-center" title="Carregar URL">
+                        <i data-lucide="link" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <hr class="border-gray-800 my-6" />
+
+            <!-- ESTILOS E DOWNLOAD -->
+            <div class="space-y-4">
+                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Estilo e Exportação</h2>
+                
+                <div class="flex items-center justify-between bg-gray-800 rounded-lg p-2 border border-gray-700">
+                    <button id="btnStylePrev" class="p-2 hover:bg-gray-700 rounded transition text-gray-300"><i data-lucide="chevron-left"></i></button>
+                    <div class="text-center">
+                        <span class="block text-sm font-bold text-white">Estilo <span id="style-counter">1</span> de 10</span>
+                        <span id="style-name" class="block text-xs text-green-400 font-medium">Clássico Viral</span>
+                    </div>
+                    <button id="btnStyleNext" class="p-2 hover:bg-gray-700 rounded transition text-gray-300"><i data-lucide="chevron-right"></i></button>
+                </div>
+
+                <p class="text-xs text-gray-400 flex items-center bg-gray-800/50 p-2 rounded border border-gray-700">
+                    <i data-lucide="mouse-pointer-2" class="w-4 h-4 mr-2 text-blue-400 shrink-0"></i>
+                    Toque sobre qualquer texto na imagem para mover, rotacionar ou redimensionar!
+                </p>
+
+                <button id="btnDownload" class="w-full bg-red-600 hover:bg-red-500 text-white font-black text-lg py-4 px-4 rounded-lg shadow-lg flex items-center justify-center transition mt-4 shadow-red-900/50 hover:shadow-red-500/50 mb-10">
+                    <i data-lucide="download" class="mr-2"></i> BAIXAR (1280x720)
+                </button>
+            </div>
+        </div>
     </div>
-  );
-}
+
+    <!-- ÁREA DE PREVIEW -->
+    <div class="flex-1 bg-gray-950 p-2 md:p-8 flex items-center justify-center relative overflow-hidden h-[50vh] md:h-screen order-1 md:order-2 touch-none">
+        <div class="absolute inset-0 z-0 opacity-[0.03] pointer-events-none" style="background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px); background-size: 20px 20px;"></div>
+        
+        <div class="w-full max-w-[1280px] aspect-video relative rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 z-10 bg-black cursor-crosshair">
+            <canvas id="thumbnailCanvas" width="1280" height="720" class="w-full h-full object-contain block"></canvas>
+        </div>
+
+        <!-- MODAL FLUTUANTE DE AJUSTE -->
+        <div id="transformModal" class="hidden absolute bottom-4 right-4 md:bottom-12 md:right-12 bg-gray-900/95 backdrop-blur-md border border-gray-600 p-5 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] z-30 w-[300px] md:w-[320px] modal-animate">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-black text-white uppercase tracking-tight text-sm flex items-center">
+                    <i data-lucide="mouse-pointer-2" class="w-4 h-4 mr-2 text-red-500"></i>
+                    Ajustar: <span id="modal-title" class="ml-1">Texto</span>
+                </h3>
+                <button id="btnCloseModal" class="text-gray-400 hover:text-white bg-gray-800 rounded-full p-1 transition"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">X (Horizontal)</label><span id="val-x" class="text-xs text-gray-500">0</span></div>
+                    <input id="range-x" type="range" min="-200" max="1480" class="w-full accent-red-500">
+                </div>
+                <div>
+                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">Y (Vertical)</label><span id="val-y" class="text-xs text-gray-500">0</span></div>
+                    <input id="range-y" type="range" min="-200" max="920" class="w-full accent-red-500">
+                </div>
+                <div>
+                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">Rotação</label><span id="val-rot" class="text-xs text-gray-500">0°</span></div>
+                    <input id="range-rot" type="range" min="-180" max="180" class="w-full accent-red-500">
+                </div>
+                <div>
+                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">Escala</label><span id="val-scale" class="text-xs text-gray-500">1.0x</span></div>
+                    <input id="range-scale" type="range" min="0.3" max="3" step="0.1" class="w-full accent-red-500">
+                </div>
+            </div>
+            
+            <button id="btnResetTransform" class="mt-5 w-full bg-gray-800 hover:bg-gray-700 text-xs font-bold py-2 rounded text-gray-300 transition">
+                VOLTAR POSIÇÃO ORIGINAL
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURAÇÃO PWA ---
+        // Criação de um ícone genérico em Base64 para o PWA (Uma logo vermelha com texto 'TP')
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#111827"/><rect x="64" y="64" width="384" height="384" rx="64" fill="#dc2626"/><text x="50%" y="50%" font-family="Arial, sans-serif" font-weight="bold" font-size="200" fill="white" text-anchor="middle" dominant-baseline="central">TP</text></svg>`;
+        const iconBase64 = `data:image/svg+xml;base64,${btoa(iconSvg)}`;
+        
+        const manifest = {
+            "name": "ThumbMaker Pro",
+            "short_name": "ThumbMaker",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#030712",
+            "theme_color": "#dc2626",
+            "description": "Gerador de Thumbnails Virais para o YouTube",
+            "icons": [{"src": iconBase64, "sizes": "512x512", "type": "image/svg+xml"}]
+        };
+        
+        // Injetar Manifest
+        const manifestBlob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+        document.getElementById('manifest-link').href = URL.createObjectURL(manifestBlob);
+
+        // Injetar Service Worker Básico (Necessário para prompts de instalação)
+        const swCode = `
+            self.addEventListener('install', e => self.skipWaiting());
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            self.addEventListener('fetch', e => {
+                // Cache simples apenas para cumprir requisito PWA
+                e.respondWith(fetch(e.request).catch(() => new Response('Offline')));
+            });
+        `;
+        const swBlob = new Blob([swCode], {type: 'application/javascript'});
+        const swUrl = URL.createObjectURL(swBlob);
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register(swUrl).catch(console.warn);
+        }
+
+        // Prompt de Instalação Customizado
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            const installBtn = document.getElementById('btnInstallPwa');
+            installBtn.classList.remove('hidden');
+            installBtn.addEventListener('click', async () => {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    installBtn.classList.add('hidden');
+                }
+                deferredPrompt = null;
+            });
+        });
+
+        // --- 2. LÓGICA DO APLICATIVO ---
+        const apiKey = "";
+        
+        const thumbnailStyles = [
+            { id: 0, name: "Clássico Viral (MrBeast)", font: 'Impact, sans-serif', layout: 'angled-center', boxStyle: 'transparent', palette: { main: '#FFFFFF', stroke: '#000000', box: 'transparent', sub: '#FFD700', shadow: 'rgba(0,0,0,0.8)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-right' },
+            { id: 1, name: "Alerta Vermelho (Drama/Notícia)", font: 'Impact, sans-serif', layout: 'left', boxStyle: 'skewed', palette: { main: '#FFFFFF', stroke: '#000000', box: '#E60000', sub: '#FFD700', shadow: 'rgba(0,0,0,0.9)' }, hlTheme: 'dark', badgeLayout: 'split' },
+            { id: 2, name: "Guru Financeiro", font: '"Arial Black", sans-serif', layout: 'left-boxed', boxStyle: 'solid', palette: { main: '#FFFFFF', stroke: 'transparent', box: '#00B140', sub: '#FFEA00', shadow: 'rgba(0,0,0,0.4)' }, hlTheme: 'light', badgeLayout: 'stacked-right' },
+            { id: 3, name: "Curiosidade Max (Amarelo)", font: 'Impact, sans-serif', layout: 'center', boxStyle: 'transparent', palette: { main: '#FFEA00', stroke: '#000000', box: 'transparent', sub: '#FFFFFF', shadow: 'rgba(0,0,0,0.9)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-left' },
+            { id: 4, name: "Tech Review", font: '"Arial Black", sans-serif', layout: 'center-bottom', boxStyle: 'solid', palette: { main: '#FFFFFF', stroke: 'transparent', box: '#111111', sub: '#00A8FF', shadow: 'rgba(0,0,0,0.8)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-right' },
+            { id: 5, name: "Neon Gamer", font: '"Arial Black", sans-serif', layout: 'angled-left', boxStyle: 'transparent', palette: { main: '#00FFFF', stroke: '#000000', box: 'transparent', sub: '#FF00FF', shadow: 'rgba(0,255,255,0.4)' }, hlTheme: 'dark', badgeLayout: 'grouped-bottom-left' },
+            { id: 6, name: "Corte de Podcast", font: '"Arial Black", sans-serif', layout: 'top-center', boxStyle: 'solid', palette: { main: '#111111', stroke: 'transparent', box: '#FFEA00', sub: '#FFFFFF', shadow: 'rgba(0,0,0,0.2)' }, hlTheme: 'dark', badgeLayout: 'split' },
+            { id: 7, name: "Mistério / Iceberg", font: 'Impact, sans-serif', layout: 'center', boxStyle: 'transparent', palette: { main: '#39FF14', stroke: '#000000', box: 'transparent', sub: '#FFFFFF', shadow: 'rgba(57,255,20,0.3)' }, hlTheme: 'dark', badgeLayout: 'grouped-bottom-left' },
+            { id: 8, name: "Tutorial Expresso", font: '"Arial Black", sans-serif', layout: 'left-boxed', boxStyle: 'skewed', palette: { main: '#FFFFFF', stroke: 'transparent', box: '#0055FF', sub: '#FFEA00', shadow: 'rgba(0,0,0,0.5)' }, hlTheme: 'light', badgeLayout: 'stacked-right' },
+            { id: 9, name: "Impacto Total", font: 'Impact, sans-serif', layout: 'angled-right', boxStyle: 'transparent', palette: { main: '#FFFFFF', stroke: '#000000', box: 'transparent', sub: '#FF3333', shadow: 'rgba(0,0,0,0.9)' }, hlTheme: 'dark', badgeLayout: 'grouped-top-left' }
+        ];
+
+        // Estado Global
+        const state = {
+            textMain: 'COMO\nVIRALIZAR',
+            textSub: 'O SEGREDO REVELADO',
+            hl1: 'NOVO MÉTODO',
+            hl2: '2024',
+            bgUrl: '',
+            bgImageObj: null,
+            currentStyle: 0,
+            isLoadingAi: false,
+            activeElement: null,
+            transforms: {
+                main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 }
+            }
+        };
+
+        let hitZones = {};
+        let defaultPositions = {};
+        const canvas = document.getElementById('thumbnailCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Mapeamento de Elementos DOM
+        const inputs = {
+            textMain: document.getElementById('input-textMain'),
+            textSub: document.getElementById('input-textSub'),
+            hl1: document.getElementById('input-hl1'),
+            hl2: document.getElementById('input-hl2'),
+            customUrl: document.getElementById('input-customUrl')
+        };
+        const ranges = {
+            x: document.getElementById('range-x'),
+            y: document.getElementById('range-y'),
+            rot: document.getElementById('range-rot'),
+            scale: document.getElementById('range-scale')
+        };
+
+        // Inicialização de Valores
+        inputs.textMain.value = state.textMain;
+        inputs.textSub.value = state.textSub;
+        inputs.hl1.value = state.hl1;
+        inputs.hl2.value = state.hl2;
+
+        // Funções de UI
+        function showMessage(type, text) {
+            const errDiv = document.getElementById('alert-error');
+            const sucDiv = document.getElementById('alert-success');
+            errDiv.classList.add('hidden');
+            sucDiv.classList.add('hidden');
+            if (type === 'error') {
+                document.getElementById('error-msg').innerText = text;
+                errDiv.classList.remove('hidden');
+                errDiv.classList.add('flex');
+            } else if (type === 'success') {
+                document.getElementById('success-msg').innerText = text;
+                sucDiv.classList.remove('hidden');
+            }
+        }
+
+        function updateStyleUI() {
+            document.getElementById('style-counter').innerText = state.currentStyle + 1;
+            document.getElementById('style-name').innerText = thumbnailStyles[state.currentStyle].name;
+            
+            // Reset transforms
+            state.transforms = {
+                main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 }
+            };
+            closeModal();
+            drawCanvas();
+        }
+
+        // Renderização do Canvas
+        function drawCanvas() {
+            const width = 1280;
+            const height = 720;
+            ctx.clearRect(0, 0, width, height);
+            
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fillRect(0, 0, width, height);
+
+            if (state.bgImageObj) {
+                const imgRatio = state.bgImageObj.width / state.bgImageObj.height;
+                const canvasRatio = width / height;
+                let drawWidth = width, drawHeight = height, offsetX = 0, offsetY = 0;
+
+                if (imgRatio > canvasRatio) {
+                    drawWidth = height * imgRatio;
+                    offsetX = (width - drawWidth) / 2;
+                } else {
+                    drawHeight = width / imgRatio;
+                    offsetY = (height - drawHeight) / 2;
+                }
+                ctx.drawImage(state.bgImageObj, offsetX, offsetY, drawWidth, drawHeight);
+                
+                const gradient = ctx.createRadialGradient(width/2, height/2, height/3, width/2, height/2, height);
+                gradient.addColorStop(0, 'rgba(0,0,0,0)');
+                gradient.addColorStop(1, 'rgba(0,0,0,0.6)');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, width, height);
+            } else {
+                ctx.fillStyle = '#2d3748';
+                ctx.fillRect(0, 0, width, height);
+                ctx.save();
+                ctx.translate(width/2, height/2);
+                ctx.fillStyle = 'rgba(255,255,255,0.05)';
+                for(let i=0; i<12; i++){
+                    ctx.rotate(Math.PI / 6);
+                    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(width, -100); ctx.lineTo(width, 100); ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            const style = thumbnailStyles[state.currentStyle];
+            
+            let startX, startY, align, angle, mainSize, subSize;
+            switch (style.layout) {
+                case 'angled-center': startX = width / 2; startY = height / 2 - 120; align = 'center'; angle = -4; mainSize = 160; subSize = 90; break;
+                case 'left-boxed': startX = 80; startY = 120; align = 'left'; angle = 0; mainSize = 130; subSize = 80; break;
+                case 'left': startX = 80; startY = 150; align = 'left'; angle = 0; mainSize = 150; subSize = 90; break;
+                case 'angled-left': startX = 100; startY = 200; align = 'left'; angle = -6; mainSize = 150; subSize = 90; break;
+                case 'center-bottom': startX = width / 2; startY = height - 300; align = 'center'; angle = 0; mainSize = 130; subSize = 80; break;
+                case 'top-center': startX = width / 2; startY = 80; align = 'center'; angle = 0; mainSize = 130; subSize = 80; break;
+                case 'center': startX = width / 2; startY = height / 2 - 100; align = 'center'; angle = 0; mainSize = 160; subSize = 90; break;
+                case 'angled-right': startX = width - 80; startY = 150; align = 'right'; angle = 5; mainSize = 150; subSize = 90; break;
+                default: startX = 80; startY = 150; align = 'left'; angle = 0; mainSize = 140; subSize = 80; break;
+            }
+
+            let safeMargin = 80;
+            let maxAllowedWidth = align === 'left' ? width - safeMargin - startX : align === 'right' ? startX - safeMargin : Math.min(startX - safeMargin, width - safeMargin - startX) * 2;
+
+            const mainLines = state.textMain.split(/\r?\n|\\n/);
+            const mainLinesData = [];
+            let totalMainHeight = 0;
+
+            mainLines.forEach(line => {
+                if (!line.trim()) return;
+                let finalSize = mainSize;
+                ctx.font = `italic bold ${finalSize}px ${style.font}`;
+                let metrics = ctx.measureText(line.toUpperCase());
+                if (metrics.width > maxAllowedWidth) {
+                    finalSize = Math.floor(mainSize * (maxAllowedWidth / metrics.width));
+                    ctx.font = `italic bold ${finalSize}px ${style.font}`;
+                    metrics = ctx.measureText(line.toUpperCase());
+                }
+                const boxH = finalSize + (finalSize * 0.3);
+                const advY = boxH + (finalSize * 0.05);
+                mainLinesData.push({ text: line.toUpperCase(), finalSize, boxHeight: boxH, advanceY: advY, metrics });
+                totalMainHeight += advY;
+            });
+
+            let subData = null;
+            let totalSubHeight = 0;
+            if (state.textSub && state.textSub.trim() !== '') {
+                let finalSize = subSize;
+                ctx.font = `italic bold ${finalSize}px ${style.font}`;
+                let metrics = ctx.measureText(state.textSub.toUpperCase());
+                if (metrics.width > maxAllowedWidth) {
+                    finalSize = Math.floor(subSize * (maxAllowedWidth / metrics.width));
+                    ctx.font = `italic bold ${finalSize}px ${style.font}`;
+                    metrics = ctx.measureText(state.textSub.toUpperCase());
+                }
+                const boxH = finalSize + (finalSize * 0.3);
+                const advY = boxH + (finalSize * 0.05);
+                subData = { text: state.textSub.toUpperCase(), finalSize, boxHeight: boxH, advanceY: advY, metrics };
+                totalSubHeight = advY;
+            }
+
+            let blockStartY = startY;
+            let totalBlockHeight = totalMainHeight + (subData ? totalSubHeight + 15 : 0);
+            if (style.layout === 'center' || style.layout === 'angled-center') blockStartY = (height / 2) - (totalBlockHeight / 2);
+            if (blockStartY + totalBlockHeight > height - 160) blockStartY = height - 160 - totalBlockHeight;
+            if (blockStartY < 60) blockStartY = 60;
+
+            defaultPositions.main = { x: startX, y: blockStartY, rot: angle, scale: 1 };
+            
+            const subRad = angle * Math.PI / 180;
+            const subOffsetY = totalMainHeight + 15;
+            defaultPositions.sub = { x: startX - Math.sin(subRad) * subOffsetY, y: blockStartY + Math.cos(subRad) * subOffsetY, rot: angle, scale: 1 };
+
+            const getBadgeWidth = (text, scale) => {
+                if (!text) return 0;
+                ctx.save(); ctx.font = `bold ${50 * scale}px Arial`; const w = ctx.measureText(text.toUpperCase()).width; ctx.restore();
+                return w + (60 * scale);
+            };
+            const w1 = getBadgeWidth(state.hl1, 1);
+            const w2 = getBadgeWidth(state.hl2, 0.9);
+            let b1X, b1Y, b2X, b2Y, r1 = 15, r2 = -10;
+
+            switch (style.badgeLayout) {
+                case 'grouped-top-left': b1X = 100 + w1/2; b1Y = 120; b2X = b1X + w1/2 + w2/2 - 15; b2Y = 140; r1 = -6; r2 = 5; break;
+                case 'grouped-top-right': b2X = width - 100 - w2/2; b2Y = 140; b1X = b2X - w2/2 - w1/2 + 15; b1Y = 120; r1 = -5; r2 = 8; break;
+                case 'grouped-bottom-left': b1X = 100 + w1/2; b1Y = height - 150; b2X = b1X + w1/2 + w2/2 - 15; b2Y = height - 120; r1 = -8; r2 = 5; break;
+                case 'stacked-right': b1X = width - Math.max(w1, w2)/2 - 80; b1Y = 120; b2X = b1X; b2Y = 220; r1 = 6; r2 = -4; break;
+                case 'split': default:
+                    b1X = align === 'left' ? width - 200 : align === 'right' ? 200 : 250; b1Y = 120;
+                    b2X = align === 'left' ? width - 250 : 250; b2Y = height - 150;
+                    if (align === 'right') b2X = 250;
+                    r1 = 15; r2 = -10; break;
+            }
+
+            defaultPositions.hl1 = { x: b1X, y: b1Y, rot: r1, scale: 1 };
+            defaultPositions.hl2 = { x: b2X, y: b2Y, rot: r2, scale: 0.9 };
+
+            hitZones = {};
+
+            const getProps = (id) => state.transforms[id].active ? state.transforms[id] : defaultPositions[id];
+
+            const drawLine = (data, color, bgBox, isSub, localY, alignMode) => {
+                ctx.font = `italic bold ${data.finalSize}px ${style.font}`;
+                ctx.textBaseline = 'middle';
+                ctx.textAlign = alignMode;
+
+                let localX = isSub ? (alignMode === 'left' ? 20 : alignMode === 'right' ? -20 : 0) : 0;
+                let bgX = alignMode === 'left' ? localX : alignMode === 'center' ? localX - data.metrics.width/2 : localX - data.metrics.width;
+
+                const paddingX = data.finalSize * 0.25;
+                const skewAmt = data.finalSize * 0.15;
+                const textY = localY + (data.boxHeight / 2);
+
+                if (bgBox !== 'transparent') {
+                    ctx.fillStyle = bgBox;
+                    if (style.boxStyle === 'skewed') {
+                        ctx.beginPath(); ctx.moveTo(bgX - paddingX + skewAmt, localY); ctx.lineTo(bgX + data.metrics.width + paddingX + skewAmt, localY);
+                        ctx.lineTo(bgX + data.metrics.width + paddingX - skewAmt, localY + data.boxHeight); ctx.lineTo(bgX - paddingX - skewAmt, localY + data.boxHeight); ctx.fill();
+                    } else { ctx.fillRect(bgX - paddingX, localY, data.metrics.width + paddingX*2, data.boxHeight); }
+                }
+
+                ctx.shadowColor = style.palette.shadow || 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = data.finalSize * 0.15; ctx.shadowOffsetX = data.finalSize * 0.05; ctx.shadowOffsetY = data.finalSize * 0.05;
+
+                if (style.palette.stroke !== 'transparent') {
+                    ctx.lineWidth = data.finalSize * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = style.palette.stroke; ctx.strokeText(data.text, localX, textY);
+                }
+                ctx.shadowColor = 'transparent'; ctx.fillStyle = color; ctx.fillText(data.text, localX, textY);
+            };
+
+            if (state.textMain && mainLinesData.length > 0) {
+                const p = getProps('main');
+                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
+                
+                let currentLocalY = 0;
+                let maxW = 0;
+                mainLinesData.forEach(data => {
+                    drawLine(data, style.palette.main, style.palette.box, false, currentLocalY, align);
+                    maxW = Math.max(maxW, data.metrics.width);
+                    currentLocalY += data.advanceY;
+                });
+
+                let cx = align === 'left' ? maxW/2 : align === 'right' ? -maxW/2 : 0;
+                hitZones.main = {
+                    x: p.x + (cx * Math.cos(p.rot * Math.PI/180)) - ((totalMainHeight/2) * Math.sin(p.rot * Math.PI/180)),
+                    y: p.y + (cx * Math.sin(p.rot * Math.PI/180)) + ((totalMainHeight/2) * Math.cos(p.rot * Math.PI/180)),
+                    r: Math.max(maxW, totalMainHeight) / 2 + 40
+                };
+                ctx.restore();
+            }
+
+            if (state.textSub && subData) {
+                const p = getProps('sub');
+                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
+                
+                drawLine(subData, style.palette.sub, 'transparent', true, 0, align);
+                
+                let maxW = subData.metrics.width;
+                let cx = align === 'left' ? maxW/2 + 20 : align === 'right' ? -maxW/2 - 20 : 0;
+                hitZones.sub = {
+                    x: p.x + (cx * Math.cos(p.rot * Math.PI/180)) - ((totalSubHeight/2) * Math.sin(p.rot * Math.PI/180)),
+                    y: p.y + (cx * Math.sin(p.rot * Math.PI/180)) + ((totalSubHeight/2) * Math.cos(p.rot * Math.PI/180)),
+                    r: Math.max(maxW, totalSubHeight) / 2 + 30
+                };
+                ctx.restore();
+            }
+
+            const drawInteractiveBadge = (text, id, baseScale) => {
+                if (!text) return;
+                const p = getProps(id);
+                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
+                
+                const isDark = style.hlTheme === 'dark';
+                const bgColor = isDark ? '#111' : '#FFF';
+                const textColor = isDark ? '#FFF' : '#111';
+                
+                ctx.font = `bold ${50 * baseScale}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                const met = ctx.measureText(text); const pad = 30 * baseScale;
+                
+                ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
+                ctx.fillStyle = bgColor; ctx.beginPath(); ctx.roundRect(-met.width/2 - pad, - (50*baseScale)/2 - pad, met.width + pad*2, 50*baseScale + pad*2, 40); ctx.fill();
+                
+                ctx.shadowColor = 'transparent'; ctx.lineWidth = 6 * baseScale; ctx.strokeStyle = style.palette.sub; ctx.stroke();
+                ctx.fillStyle = textColor; ctx.fillText(text.toUpperCase(), 0, 0);
+                
+                hitZones[id] = { x: p.x, y: p.y, r: 60 * baseScale * p.scale + 30 };
+                ctx.restore();
+            };
+
+            drawInteractiveBadge(state.hl1, 'hl1', 1);
+            drawInteractiveBadge(state.hl2, 'hl2', 0.9);
+
+            if (state.activeElement && hitZones[state.activeElement]) {
+                const hz = hitZones[state.activeElement];
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+                ctx.lineWidth = 4;
+                ctx.setLineDash([15, 10]);
+                ctx.strokeStyle = '#FF3366';
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(255, 51, 102, 0.1)';
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // --- INTERAÇÕES DA UI ---
+        
+        ['textMain', 'textSub', 'hl1', 'hl2'].forEach(key => {
+            inputs[key].addEventListener('input', (e) => {
+                state[key] = e.target.value;
+                drawCanvas();
+            });
+        });
+
+        document.getElementById('btnStylePrev').addEventListener('click', () => {
+            state.currentStyle = state.currentStyle > 0 ? state.currentStyle - 1 : 9;
+            updateStyleUI();
+        });
+
+        document.getElementById('btnStyleNext').addEventListener('click', () => {
+            state.currentStyle = (state.currentStyle + 1) % 10;
+            updateStyleUI();
+        });
+
+        // Controle de Fundo
+        function loadBgImage(url) {
+            if (!url) { state.bgImageObj = null; drawCanvas(); return; }
+            const img = new Image();
+            img.crossOrigin = "Anonymous";
+            img.onload = () => { state.bgImageObj = img; showMessage('success', 'Imagem carregada!'); drawCanvas(); };
+            img.onerror = () => { showMessage('error', 'Erro ao carregar imagem. Causa comum: bloqueio CORS do site original.'); };
+            img.src = url;
+        }
+
+        document.getElementById('btnLoadUrl').addEventListener('click', () => {
+            const url = inputs.customUrl.value.trim();
+            if(url) loadBgImage(url);
+        });
+
+        document.getElementById('btnGenerateAI').addEventListener('click', async () => {
+            if (!state.textMain) { showMessage('error', "Digite o Texto Principal para a IA ter referência."); return; }
+            if (state.isLoadingAi) return;
+            
+            state.isLoadingAi = true;
+            document.getElementById('ai-icon').setAttribute('data-lucide', 'loader-2');
+            document.getElementById('ai-icon').classList.add('animate-spin');
+            document.getElementById('ai-text').innerText = 'Gerando...';
+            lucide.createIcons();
+
+            try {
+                let delay = 1000, result = null, lastError = null;
+                const prompt = `YouTube thumbnail background for the topic: "${state.textMain}". Vibrant, high quality, engaging, empty space for text, dramatic lighting.`;
+
+                for (let i = 0; i < 5; i++) {
+                    try {
+                        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`, {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ instances: { prompt: prompt }, parameters: { sampleCount: 1 } })
+                        });
+                        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                        const data = await response.json();
+                        if (data.predictions && data.predictions[0] && data.predictions[0].bytesBase64Encoded) {
+                            result = `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+                            break;
+                        } else throw new Error("Formato de resposta inválido");
+                    } catch (e) {
+                        lastError = e;
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                    }
+                }
+                if (result) loadBgImage(result);
+                else throw lastError;
+            } catch (error) {
+                showMessage('error', "Falha ao gerar imagem com IA. Tente carregar por URL.");
+            } finally {
+                state.isLoadingAi = false;
+                document.getElementById('ai-icon').setAttribute('data-lucide', 'wand-2');
+                document.getElementById('ai-icon').classList.remove('animate-spin');
+                document.getElementById('ai-text').innerText = 'Gerar Fundo com IA';
+                lucide.createIcons();
+            }
+        });
+
+        // Download
+        document.getElementById('btnDownload').addEventListener('click', () => {
+            try {
+                // Remove a seleção antes de baixar
+                state.activeElement = null; 
+                closeModal();
+                drawCanvas(); 
+                
+                setTimeout(() => {
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+                    const link = document.createElement('a');
+                    link.download = `thumbnail-${Date.now()}.jpg`;
+                    link.href = dataUrl;
+                    link.click();
+                    showMessage('success', "Download iniciado!");
+                }, 100);
+            } catch (e) {
+                showMessage('error', "Erro ao salvar. Pode ser problema de CORS na imagem carregada via URL.");
+            }
+        });
+
+        // --- SISTEMA DE CLIQUE E TRANSFORMAÇÃO (TOUCH/MOUSE) ---
+        const modal = document.getElementById('transformModal');
+        
+        function openModal(id) {
+            state.activeElement = id;
+            if (!state.transforms[id].active) {
+                state.transforms[id] = { ...defaultPositions[id], active: true };
+            }
+            
+            const titles = { main: 'Texto Principal', sub: 'Sub-Texto', hl1: 'Destaque 1', hl2: 'Destaque 2' };
+            document.getElementById('modal-title').innerText = titles[id];
+            
+            updateSlidersFromState();
+            modal.classList.remove('hidden');
+            drawCanvas();
+        }
+
+        function closeModal() {
+            state.activeElement = null;
+            modal.classList.add('hidden');
+            drawCanvas();
+        }
+
+        document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+
+        function updateSlidersFromState() {
+            if(!state.activeElement) return;
+            const t = state.transforms[state.activeElement];
+            ranges.x.value = t.x; document.getElementById('val-x').innerText = Math.round(t.x);
+            ranges.y.value = t.y; document.getElementById('val-y').innerText = Math.round(t.y);
+            ranges.rot.value = t.rot; document.getElementById('val-rot').innerText = Math.round(t.rot) + '°';
+            ranges.scale.value = t.scale; document.getElementById('val-scale').innerText = t.scale.toFixed(1) + 'x';
+        }
+
+        ['x', 'y', 'rot', 'scale'].forEach(axis => {
+            ranges[axis].addEventListener('input', (e) => {
+                if(!state.activeElement) return;
+                state.transforms[state.activeElement][axis] = parseFloat(e.target.value);
+                updateSlidersFromState();
+                drawCanvas();
+            });
+        });
+
+        document.getElementById('btnResetTransform').addEventListener('click', () => {
+            if(!state.activeElement) return;
+            state.transforms[state.activeElement] = { active: false, x: 0, y: 0, rot: 0, scale: 1 };
+            closeModal();
+        });
+
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            
+            // Suporte para touch (celular) ou click (mouse)
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            const mouseX = (clientX - rect.left) * scaleX;
+            const mouseY = (clientY - rect.top) * scaleY;
+
+            let clickedId = null;
+            let minDist = Infinity;
+
+            Object.entries(hitZones).forEach(([id, zone]) => {
+                const dist = Math.hypot(mouseX - zone.x, mouseY - zone.y);
+                if (dist < zone.r && dist < minDist) {
+                    minDist = dist;
+                    clickedId = id;
+                }
+            });
+
+            if (clickedId) openModal(clickedId);
+            else closeModal();
+        });
+        
+        // Ativar suporte a toque real no canvas
+        canvas.addEventListener('touchstart', (e) => {
+           // Evita rolagem da tela ao tentar clicar no canvas no celular
+           if(e.target === canvas) e.preventDefault(); 
+           canvas.click(e); // Redireciona para o handler de click
+        }, {passive: false});
+
+        // Iniciar
+        lucide.createIcons();
+        drawCanvas();
+    </script>
+</body>
+</html>
