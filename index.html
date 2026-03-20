@@ -56,7 +56,7 @@
                 <span id="success-msg"></span>
             </div>
 
-            <!-- Botão de Instalação PWA (Mostrado apenas se compatível) -->
+            <!-- Botão de Instalação PWA -->
             <button id="btnInstallPwa" class="hidden w-full mb-6 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg shadow-lg flex items-center justify-center transition">
                 <i data-lucide="download-cloud" class="mr-2 w-5 h-5"></i> Instalar Aplicativo
             </button>
@@ -117,14 +117,26 @@
 
             <hr class="border-gray-800 my-6" />
 
-            <!-- NOVA SEÇÃO: IMAGEM SOBREPOSTA -->
+            <!-- SEÇÃO: IMAGEM SOBREPOSTA COM CAMADAS -->
             <div class="space-y-3 mb-8">
-                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Imagem Sobreposta (Em frente)</h2>
+                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Imagem Sobreposta (PNG)</h2>
                 <label for="input-overlayUpload" class="w-full bg-gray-700 hover:bg-gray-600 border border-gray-600 text-white font-bold py-3 px-4 rounded-lg shadow cursor-pointer flex items-center justify-center transition text-sm">
                     <i data-lucide="layers" class="mr-2 w-4 h-4"></i> Adicionar PNG
                 </label>
                 <input id="input-overlayUpload" type="file" accept="image/*" class="hidden">
-                <button id="btnRemoveOverlay" class="hidden w-full text-xs text-red-400 hover:text-red-300 mt-2 text-center underline pb-2">Remover PNG</button>
+                
+                <!-- Novos Controles de Camada e Remoção -->
+                <div id="overlayControls" class="hidden flex-col space-y-2 mt-2">
+                    <div class="flex space-x-2">
+                        <button id="btnOverlayBack" class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs py-2 rounded transition border border-gray-700 flex items-center justify-center">
+                            <i data-lucide="arrow-down-to-line" class="w-3 h-3 mr-1"></i> Para Trás
+                        </button>
+                        <button id="btnOverlayFront" class="flex-1 bg-blue-600 text-white text-xs py-2 rounded transition border border-blue-500 flex items-center justify-center">
+                            <i data-lucide="arrow-up-to-line" class="w-3 h-3 mr-1"></i> Para Frente
+                        </button>
+                    </div>
+                    <button id="btnRemoveOverlay" class="w-full text-xs text-red-400 hover:text-red-300 underline py-1">Remover Imagem Adicionada</button>
+                </div>
             </div>
 
             <hr class="border-gray-800 my-6" />
@@ -144,7 +156,7 @@
 
                 <p class="text-xs text-gray-400 flex items-center bg-gray-800/50 p-2 rounded border border-gray-700">
                     <i data-lucide="hand" class="w-4 h-4 mr-2 text-blue-400 shrink-0"></i>
-                    Toque sobre qualquer texto na imagem para acessar opções de Mover, Rotacionar ou Redimensionar arrastando na tela!
+                    Toque sobre os textos ou na imagem PNG para mover, rotacionar ou dimensionar!
                 </p>
 
                 <button id="btnDownload" class="w-full bg-red-600 hover:bg-red-500 text-white font-black text-lg py-4 px-4 rounded-lg shadow-lg flex items-center justify-center transition mt-4 shadow-red-900/50 hover:shadow-red-500/50 mb-10">
@@ -260,19 +272,20 @@
             hl2: '2024',
             bgUrl: '',
             bgImageObj: null,
-            overlayImgObj: null, // Novo estado para PNG solto
+            overlayImgObj: null, 
+            overlayZ: 'front', // Ordem da camada (front ou back)
             currentStyle: 0,
             isLoadingAi: false,
             
-            // Novos Estados para o Modo de Arrasto Livre (Direct Manipulation)
+            // Estados para Modo de Arrasto Livre (Hitbox Retangular)
             activeElement: null,
-            interactionMode: null, // 'move', 'scale', 'rotate'
+            interactionMode: null, 
             transforms: {
                 main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-                overlay: { active: false, x: 0, y: 0, rot: 0, scale: 1 } // Transforma do PNG solto
+                overlay: { active: false, x: 0, y: 0, rot: 0, scale: 1 }
             }
         };
 
@@ -315,7 +328,7 @@
             document.getElementById('style-counter').innerText = state.currentStyle + 1;
             document.getElementById('style-name').innerText = thumbnailStyles[state.currentStyle].name;
             
-            // Reset transforms ao mudar de estilo (Preserva a posição do PNG sobreposto se houver)
+            // Reset transforms preservando a posição do PNG livre se houver
             const prevOverlay = state.transforms.overlay;
             state.transforms = {
                 main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
@@ -327,7 +340,7 @@
             closeInteractions();
         }
 
-        // Renderização do Canvas
+        // --- SISTEMA DE RENDERIZAÇÃO ---
         function drawCanvas() {
             const width = 1280;
             const height = 720;
@@ -336,6 +349,7 @@
             ctx.fillStyle = '#1a1a1a';
             ctx.fillRect(0, 0, width, height);
 
+            // 1. DESENHAR IMAGEM DE FUNDO
             if (state.bgImageObj) {
                 const imgRatio = state.bgImageObj.width / state.bgImageObj.height;
                 const canvasRatio = width / height;
@@ -368,49 +382,8 @@
                 ctx.restore();
             }
 
-            // --- DESENHAR IMAGEM SOBREPOSTA (PNG LIVRE) ---
-            if (state.overlayImgObj) {
-                // Centraliza inicialmente
-                defaultPositions.overlay = { x: width/2, y: height/2, rot: 0, scale: 1 };
-                
-                const p = state.transforms.overlay.active ? state.transforms.overlay : defaultPositions.overlay;
-                
-                ctx.save();
-                ctx.translate(p.x, p.y);
-                ctx.rotate(p.rot * Math.PI / 180);
-                ctx.scale(p.scale, p.scale);
-                
-                const imgW = state.overlayImgObj.width;
-                const imgH = state.overlayImgObj.height;
-                
-                // Reduz proporcionalmente se a imagem subida for gigante (ex: foto em 4k)
-                let baseScale = 1;
-                if (imgW > width * 0.7 || imgH > height * 0.7) {
-                    baseScale = Math.min((width * 0.7) / imgW, (height * 0.7) / imgH);
-                }
-                
-                const drawW = imgW * baseScale;
-                const drawH = imgH * baseScale;
-                
-                // Sombra para destacar personagem do fundo
-                ctx.shadowColor = 'rgba(0,0,0,0.5)';
-                ctx.shadowBlur = 30;
-                
-                // Desenha perfeitamente centralizada em seu próprio eixo
-                ctx.drawImage(state.overlayImgObj, -drawW/2, -drawH/2, drawW, drawH);
-                
-                // Salva zona de clique circular para o menu flutuante funcionar nela
-                hitZones.overlay = {
-                    x: p.x,
-                    y: p.y,
-                    r: (Math.max(drawW, drawH) / 2 * p.scale) + 20 
-                };
-                
-                ctx.restore();
-            }
-
+            // --- CONFIGURAÇÕES DO ESTILO ATUAL ---
             const style = thumbnailStyles[state.currentStyle];
-            
             let startX, startY, align, angle, mainSize, subSize;
             switch (style.layout) {
                 case 'angled-center': startX = width / 2; startY = height / 2 - 120; align = 'center'; angle = -4; mainSize = 160; subSize = 90; break;
@@ -430,7 +403,6 @@
             const mainLines = state.textMain.split(/\r?\n|\\n/);
             const mainLinesData = [];
             let totalMainHeight = 0;
-
             mainLines.forEach(line => {
                 if (!line.trim()) return;
                 let finalSize = mainSize;
@@ -471,7 +443,6 @@
             if (blockStartY < 60) blockStartY = 60;
 
             defaultPositions.main = { x: startX, y: blockStartY, rot: angle, scale: 1 };
-            
             const subRad = angle * Math.PI / 180;
             const subOffsetY = totalMainHeight + 15;
             defaultPositions.sub = { x: startX - Math.sin(subRad) * subOffsetY, y: blockStartY + Math.cos(subRad) * subOffsetY, rot: angle, scale: 1 };
@@ -496,7 +467,6 @@
                     if (align === 'right') b2X = 250;
                     r1 = 15; r2 = -10; break;
             }
-
             defaultPositions.hl1 = { x: b1X, y: b1Y, rot: r1, scale: 1 };
             defaultPositions.hl2 = { x: b2X, y: b2Y, rot: r2, scale: 0.9 };
 
@@ -504,107 +474,159 @@
 
             const getProps = (id) => state.transforms[id].active ? state.transforms[id] : defaultPositions[id];
 
-            const drawLine = (data, color, bgBox, isSub, localY, alignMode) => {
-                ctx.font = `italic bold ${data.finalSize}px ${style.font}`;
-                ctx.textBaseline = 'middle';
-                ctx.textAlign = alignMode;
-
-                let localX = isSub ? (alignMode === 'left' ? 20 : alignMode === 'right' ? -20 : 0) : 0;
-                let bgX = alignMode === 'left' ? localX : alignMode === 'center' ? localX - data.metrics.width/2 : localX - data.metrics.width;
-
-                const paddingX = data.finalSize * 0.25;
-                const skewAmt = data.finalSize * 0.15;
-                const textY = localY + (data.boxHeight / 2);
-
-                if (bgBox !== 'transparent') {
-                    ctx.fillStyle = bgBox;
-                    if (style.boxStyle === 'skewed') {
-                        ctx.beginPath(); ctx.moveTo(bgX - paddingX + skewAmt, localY); ctx.lineTo(bgX + data.metrics.width + paddingX + skewAmt, localY);
-                        ctx.lineTo(bgX + data.metrics.width + paddingX - skewAmt, localY + data.boxHeight); ctx.lineTo(bgX - paddingX - skewAmt, localY + data.boxHeight); ctx.fill();
-                    } else { ctx.fillRect(bgX - paddingX, localY, data.metrics.width + paddingX*2, data.boxHeight); }
+            // FUNÇÃO PARA DESENHAR O PNG LIVRE (OVERLAY)
+            const renderOverlay = () => {
+                if (state.overlayImgObj) {
+                    defaultPositions.overlay = { x: width/2, y: height/2, rot: 0, scale: 1 };
+                    const p = getProps('overlay');
+                    
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.rot * Math.PI / 180);
+                    ctx.scale(p.scale, p.scale);
+                    
+                    const imgW = state.overlayImgObj.width;
+                    const imgH = state.overlayImgObj.height;
+                    let baseScale = 1;
+                    if (imgW > width * 0.7 || imgH > height * 0.7) {
+                        baseScale = Math.min((width * 0.7) / imgW, (height * 0.7) / imgH);
+                    }
+                    const drawW = imgW * baseScale;
+                    const drawH = imgH * baseScale;
+                    
+                    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                    ctx.shadowBlur = 30;
+                    ctx.drawImage(state.overlayImgObj, -drawW/2, -drawH/2, drawW, drawH);
+                    
+                    hitZones.overlay = {
+                        x: p.x, y: p.y, rot: p.rot, scale: p.scale,
+                        rect: { x: -drawW/2, y: -drawH/2, w: drawW, h: drawH }
+                    };
+                    ctx.restore();
                 }
-
-                ctx.shadowColor = style.palette.shadow || 'rgba(0,0,0,0.8)';
-                ctx.shadowBlur = data.finalSize * 0.15; ctx.shadowOffsetX = data.finalSize * 0.05; ctx.shadowOffsetY = data.finalSize * 0.05;
-
-                if (style.palette.stroke !== 'transparent') {
-                    ctx.lineWidth = data.finalSize * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = style.palette.stroke; ctx.strokeText(data.text, localX, textY);
-                }
-                ctx.shadowColor = 'transparent'; ctx.fillStyle = color; ctx.fillText(data.text, localX, textY);
             };
 
-            // Desenhar os elementos
-            if (state.textMain && mainLinesData.length > 0) {
-                const p = getProps('main');
-                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
-                
-                let currentLocalY = 0; let maxW = 0;
-                mainLinesData.forEach(data => {
-                    drawLine(data, style.palette.main, style.palette.box, false, currentLocalY, align);
-                    maxW = Math.max(maxW, data.metrics.width); currentLocalY += data.advanceY;
-                });
+            // FUNÇÃO PARA DESENHAR OS TEXTOS E CORTES RETANGULARES ESTREITOS
+            const renderTextsAndBadges = () => {
+                const drawLine = (data, color, bgBox, isSub, localY, alignMode) => {
+                    ctx.font = `italic bold ${data.finalSize}px ${style.font}`;
+                    ctx.textBaseline = 'middle';
+                    ctx.textAlign = alignMode;
 
-                let cx = align === 'left' ? maxW/2 : align === 'right' ? -maxW/2 : 0;
-                hitZones.main = {
-                    x: p.x + (cx * Math.cos(p.rot * Math.PI/180)) - ((totalMainHeight/2) * Math.sin(p.rot * Math.PI/180)),
-                    y: p.y + (cx * Math.sin(p.rot * Math.PI/180)) + ((totalMainHeight/2) * Math.cos(p.rot * Math.PI/180)),
-                    r: Math.max(maxW, totalMainHeight) / 2 + 40
+                    let localX = isSub ? (alignMode === 'left' ? 20 : alignMode === 'right' ? -20 : 0) : 0;
+                    let bgX = alignMode === 'left' ? localX : alignMode === 'center' ? localX - data.metrics.width/2 : localX - data.metrics.width;
+
+                    const paddingX = data.finalSize * 0.25;
+                    const skewAmt = data.finalSize * 0.15;
+                    const textY = localY + (data.boxHeight / 2);
+
+                    if (bgBox !== 'transparent') {
+                        ctx.fillStyle = bgBox;
+                        if (style.boxStyle === 'skewed') {
+                            ctx.beginPath(); ctx.moveTo(bgX - paddingX + skewAmt, localY); ctx.lineTo(bgX + data.metrics.width + paddingX + skewAmt, localY);
+                            ctx.lineTo(bgX + data.metrics.width + paddingX - skewAmt, localY + data.boxHeight); ctx.lineTo(bgX - paddingX - skewAmt, localY + data.boxHeight); ctx.fill();
+                        } else { ctx.fillRect(bgX - paddingX, localY, data.metrics.width + paddingX*2, data.boxHeight); }
+                    }
+
+                    ctx.shadowColor = style.palette.shadow || 'rgba(0,0,0,0.8)';
+                    ctx.shadowBlur = data.finalSize * 0.15; ctx.shadowOffsetX = data.finalSize * 0.05; ctx.shadowOffsetY = data.finalSize * 0.05;
+
+                    if (style.palette.stroke !== 'transparent') {
+                        ctx.lineWidth = data.finalSize * 0.12; ctx.lineJoin = 'round'; ctx.strokeStyle = style.palette.stroke; ctx.strokeText(data.text, localX, textY);
+                    }
+                    ctx.shadowColor = 'transparent'; ctx.fillStyle = color; ctx.fillText(data.text, localX, textY);
                 };
-                ctx.restore();
-            }
 
-            if (state.textSub && subData) {
-                const p = getProps('sub');
-                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
-                
-                drawLine(subData, style.palette.sub, 'transparent', true, 0, align);
-                
-                let maxW = subData.metrics.width;
-                let cx = align === 'left' ? maxW/2 + 20 : align === 'right' ? -maxW/2 - 20 : 0;
-                hitZones.sub = {
-                    x: p.x + (cx * Math.cos(p.rot * Math.PI/180)) - ((totalSubHeight/2) * Math.sin(p.rot * Math.PI/180)),
-                    y: p.y + (cx * Math.sin(p.rot * Math.PI/180)) + ((totalSubHeight/2) * Math.cos(p.rot * Math.PI/180)),
-                    r: Math.max(maxW, totalSubHeight) / 2 + 30
+                if (state.textMain && mainLinesData.length > 0) {
+                    const p = getProps('main');
+                    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
+                    
+                    let currentLocalY = 0; let maxW = 0;
+                    mainLinesData.forEach(data => {
+                        drawLine(data, style.palette.main, style.palette.box, false, currentLocalY, align);
+                        maxW = Math.max(maxW, data.metrics.width); currentLocalY += data.advanceY;
+                    });
+
+                    // Retângulo perfeitamente contornado ao Texto Principal
+                    let localXBase = align === 'left' ? 0 : align === 'center' ? -maxW/2 : -maxW;
+                    let padX = mainSize * 0.3; 
+                    hitZones.main = {
+                        x: p.x, y: p.y, rot: p.rot, scale: p.scale,
+                        rect: { x: localXBase - padX, y: 0, w: maxW + padX*2, h: totalMainHeight }
+                    };
+                    ctx.restore();
+                }
+
+                if (state.textSub && subData) {
+                    const p = getProps('sub');
+                    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
+                    
+                    drawLine(subData, style.palette.sub, 'transparent', true, 0, align);
+                    
+                    let maxW = subData.metrics.width;
+                    let subLocX = align === 'left' ? 20 : align === 'right' ? -20 : 0;
+                    let subBgX = align === 'left' ? subLocX : align === 'center' ? subLocX - maxW/2 : subLocX - maxW;
+                    let padX = subSize * 0.3;
+                    hitZones.sub = {
+                        x: p.x, y: p.y, rot: p.rot, scale: p.scale,
+                        rect: { x: subBgX - padX, y: 0, w: maxW + padX*2, h: totalSubHeight }
+                    };
+                    ctx.restore();
+                }
+
+                const drawInteractiveBadge = (text, id, baseScale) => {
+                    if (!text) return;
+                    const p = getProps(id);
+                    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
+                    
+                    const isDark = style.hlTheme === 'dark';
+                    const bgColor = isDark ? '#111' : '#FFF';
+                    const textColor = isDark ? '#FFF' : '#111';
+                    
+                    ctx.font = `bold ${50 * baseScale}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    const met = ctx.measureText(text); const pad = 30 * baseScale;
+                    
+                    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
+                    ctx.fillStyle = bgColor; ctx.beginPath(); ctx.roundRect(-met.width/2 - pad, - (50*baseScale)/2 - pad, met.width + pad*2, 50*baseScale + pad*2, 40); ctx.fill();
+                    
+                    ctx.shadowColor = 'transparent'; ctx.lineWidth = 6 * baseScale; ctx.strokeStyle = style.palette.sub; ctx.stroke();
+                    ctx.fillStyle = textColor; ctx.fillText(text.toUpperCase(), 0, 0);
+                    
+                    let badgeW = met.width + pad*2;
+                    let badgeH = 50 * baseScale + pad*2;
+                    hitZones[id] = {
+                        x: p.x, y: p.y, rot: p.rot, scale: p.scale,
+                        rect: { x: -badgeW/2, y: -badgeH/2, w: badgeW, h: badgeH }
+                    };
+                    ctx.restore();
                 };
-                ctx.restore();
-            }
 
-            const drawInteractiveBadge = (text, id, baseScale) => {
-                if (!text) return;
-                const p = getProps(id);
-                ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
-                
-                const isDark = style.hlTheme === 'dark';
-                const bgColor = isDark ? '#111' : '#FFF';
-                const textColor = isDark ? '#FFF' : '#111';
-                
-                ctx.font = `bold ${50 * baseScale}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                const met = ctx.measureText(text); const pad = 30 * baseScale;
-                
-                ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
-                ctx.fillStyle = bgColor; ctx.beginPath(); ctx.roundRect(-met.width/2 - pad, - (50*baseScale)/2 - pad, met.width + pad*2, 50*baseScale + pad*2, 40); ctx.fill();
-                
-                ctx.shadowColor = 'transparent'; ctx.lineWidth = 6 * baseScale; ctx.strokeStyle = style.palette.sub; ctx.stroke();
-                ctx.fillStyle = textColor; ctx.fillText(text.toUpperCase(), 0, 0);
-                
-                hitZones[id] = { x: p.x, y: p.y, r: 60 * baseScale * p.scale + 30 };
-                ctx.restore();
+                drawInteractiveBadge(state.hl1, 'hl1', 1);
+                drawInteractiveBadge(state.hl2, 'hl2', 0.9);
             };
 
-            drawInteractiveBadge(state.hl1, 'hl1', 1);
-            drawInteractiveBadge(state.hl2, 'hl2', 0.9);
+            // ORDENAÇÃO DE CAMADAS COM BASE NO Z-INDEX DO USUÁRIO
+            if (state.overlayZ === 'back') renderOverlay();
+            renderTextsAndBadges();
+            if (state.overlayZ === 'front') renderOverlay();
 
-            // Desenhar Indicador de Seleção apenas se NÃO estivermos no meio de um modo de interação para deixar limpo
+            // DESENHAR CAIXA SELEÇÃO (RETANGULAR, PERFEITA E PRECISA)
             if (state.activeElement && hitZones[state.activeElement] && !state.interactionMode) {
                 const hz = hitZones[state.activeElement];
                 ctx.save();
+                ctx.translate(hz.x, hz.y);
+                ctx.rotate(hz.rot * Math.PI / 180);
+                ctx.scale(hz.scale, hz.scale);
+
                 ctx.beginPath();
-                ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
-                ctx.lineWidth = 4;
-                ctx.setLineDash([15, 10]);
-                ctx.strokeStyle = '#3b82f6'; // Azul moderno
+                const sp = 10; // Extra padding pro visual
+                ctx.rect(hz.rect.x - sp, hz.rect.y - sp, hz.rect.w + sp*2, hz.rect.h + sp*2);
+                
+                ctx.lineWidth = 4 / hz.scale;
+                ctx.setLineDash([15 / hz.scale, 10 / hz.scale]);
+                ctx.strokeStyle = '#3b82f6'; 
                 ctx.stroke();
-                ctx.fillStyle = 'rgba(59, 130, 246, 0.1)';
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.15)';
                 ctx.fill();
                 ctx.restore();
             }
@@ -629,9 +651,8 @@
             updateStyleUI();
         });
 
-        // --- SISTEMA DE UPLOADS (GALERIA) ---
+        // --- SISTEMA DE UPLOADS E CAMADAS ---
         
-        // Upload para Imagem de Fundo
         document.getElementById('input-bgUpload').addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (file) {
@@ -641,7 +662,6 @@
             }
         });
 
-        // Upload para Imagem Sobreposta (PNG)
         document.getElementById('input-overlayUpload').addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (file) {
@@ -651,7 +671,8 @@
                     img.onload = () => {
                         state.overlayImgObj = img;
                         state.transforms.overlay = { active: false, x: 0, y: 0, rot: 0, scale: 1 };
-                        document.getElementById('btnRemoveOverlay').classList.remove('hidden');
+                        document.getElementById('overlayControls').classList.remove('hidden');
+                        document.getElementById('overlayControls').classList.add('flex');
                         drawCanvas();
                     };
                     img.src = event.target.result;
@@ -660,12 +681,27 @@
             }
         });
 
-        // Botão de Remover a Imagem Sobreposta
         document.getElementById('btnRemoveOverlay').addEventListener('click', () => {
             state.overlayImgObj = null;
             document.getElementById('input-overlayUpload').value = '';
-            document.getElementById('btnRemoveOverlay').classList.add('hidden');
+            document.getElementById('overlayControls').classList.add('hidden');
+            document.getElementById('overlayControls').classList.remove('flex');
             if (state.activeElement === 'overlay') closeInteractions();
+            drawCanvas();
+        });
+
+        // Lógica de Trazer pra Frente / Enviar pra Trás
+        document.getElementById('btnOverlayBack').addEventListener('click', () => {
+            state.overlayZ = 'back';
+            document.getElementById('btnOverlayBack').className = 'flex-1 bg-blue-600 text-white text-xs py-2 rounded transition border border-blue-500 flex items-center justify-center';
+            document.getElementById('btnOverlayFront').className = 'flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs py-2 rounded transition border border-gray-700 flex items-center justify-center';
+            drawCanvas();
+        });
+
+        document.getElementById('btnOverlayFront').addEventListener('click', () => {
+            state.overlayZ = 'front';
+            document.getElementById('btnOverlayFront').className = 'flex-1 bg-blue-600 text-white text-xs py-2 rounded transition border border-blue-500 flex items-center justify-center';
+            document.getElementById('btnOverlayBack').className = 'flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs py-2 rounded transition border border-gray-700 flex items-center justify-center';
             drawCanvas();
         });
 
@@ -683,7 +719,7 @@
             if(url) loadBgImage(url);
         });
 
-        document.getElementById('btnGenerateAI').addEventListener('click', async () => { /* ... (IA inalterada) ... */
+        document.getElementById('btnGenerateAI').addEventListener('click', async () => {
             if (!state.textMain) { showMessage('error', "Digite o Texto Principal para a IA ter referência."); return; }
             if (state.isLoadingAi) return;
             state.isLoadingAi = true;
@@ -694,7 +730,8 @@
 
             try {
                 let delay = 1000, result = null, lastError = null;
-                const prompt = `YouTube thumbnail background for the topic: "${state.textMain}". Vibrant, high quality, engaging, empty space for text, dramatic lighting.`;
+                // Prompt Extremamente Melhorado para fundos de Thumbnail Perfeitos (No Text, Cinematic)
+                const prompt = `Cinematic YouTube thumbnail background about "${state.textMain}", highly detailed 8k, vibrant dramatic lighting, extreme high contrast, clean composition, NO TEXT, empty clean space specifically designed to overlay large text`;
 
                 for (let i = 0; i < 5; i++) {
                     try {
@@ -720,7 +757,7 @@
                 state.isLoadingAi = false;
                 document.getElementById('ai-icon').setAttribute('data-lucide', 'wand-2');
                 document.getElementById('ai-icon').classList.remove('animate-spin');
-                document.getElementById('ai-text').innerText = 'Gerar Fundo com IA';
+                document.getElementById('ai-text').innerText = 'Gerar IA';
                 lucide.createIcons();
             }
         });
@@ -740,7 +777,7 @@
         });
 
 
-        // --- 3. NOVA MÁGICA DE MANIPULAÇÃO DIRETA (TOUCH/MOUSE) ---
+        // --- 3. NOVA MÁGICA DE MANIPULAÇÃO DIRETA E HITBOXES PERFEITOS ---
         
         let dragInfo = { isDragging: false, startX: 0, startY: 0, initialValX: 0, initialValY: 0, initialRot: 0, initialScale: 0, centerX: 0, centerY: 0 };
         const contextMenu = document.getElementById('contextMenu');
@@ -771,7 +808,7 @@
             tooltip.classList.add('hidden');
             btnCancel.classList.add('hidden');
             
-            drawCanvas(); // Mostrar marcação
+            drawCanvas();
         }
 
         function closeInteractions() {
@@ -780,7 +817,7 @@
             contextMenu.classList.add('hidden');
             tooltip.classList.add('hidden');
             btnCancel.classList.add('hidden');
-            drawCanvas(); // Remover marcações
+            drawCanvas(); 
         }
 
         function setInteractionMode(mode) {
@@ -803,10 +840,9 @@
                 iconEl.setAttribute('data-lucide', 'rotate-cw');
             }
             lucide.createIcons();
-            drawCanvas(); // Redesenhar para ocultar o anel de seleção enquanto arrasta
+            drawCanvas(); 
         }
 
-        // Listeners dos Botões do Menu Contextual
         document.getElementById('btnModeMove').addEventListener('click', () => setInteractionMode('move'));
         document.getElementById('btnModeScale').addEventListener('click', () => setInteractionMode('scale'));
         document.getElementById('btnModeRotate').addEventListener('click', () => setInteractionMode('rotate'));
@@ -820,11 +856,9 @@
 
         document.getElementById('btnCancelInteraction').addEventListener('click', closeInteractions);
 
-        // Funções de Eventos do Mouse/Touch
         function handlePointerDown(e) {
             const coords = getCoords(e);
             
-            // Se já escolhemos a ferramenta, inicia o arrasto!
             if (state.interactionMode && state.activeElement) {
                 dragInfo.isDragging = true;
                 dragInfo.startX = coords.x;
@@ -836,24 +870,50 @@
                 dragInfo.initialRot = t.rot;
                 dragInfo.initialScale = t.scale;
                 
-                // Salvamos o centro do elemento para ajudar na rotação matemática
-                dragInfo.centerX = hitZones[state.activeElement]?.x || 0;
-                dragInfo.centerY = hitZones[state.activeElement]?.y || 0;
+                // Ponto matemático perfeito no centro do retângulo selecionado para ancorar a Rotação!
+                let hz = hitZones[state.activeElement];
+                if(hz) {
+                    let rcx = hz.rect.x + hz.rect.w / 2;
+                    let rcy = hz.rect.y + hz.rect.h / 2;
+                    let rad = hz.rot * Math.PI / 180;
+                    dragInfo.centerX = hz.x + (rcx * Math.cos(rad) - rcy * Math.sin(rad)) * hz.scale;
+                    dragInfo.centerY = hz.y + (rcx * Math.sin(rad) + rcy * Math.cos(rad)) * hz.scale;
+                } else {
+                    dragInfo.centerX = coords.x; dragInfo.centerY = coords.y;
+                }
                 return;
             }
 
-            // Se não estamos num modo de ferramenta, faz a detecção de clique em elementos
+            // HIT-TEST MATEMÁTICO (Transformada Inversa): Permite que a hitbox retangular exata
+            // rotacionada e distorcida na tela seja detectada impecavelmente!
             let clickedId = null;
-            let minDist = Infinity;
+            let minArea = Infinity;
+
             Object.entries(hitZones).forEach(([id, zone]) => {
-                const dist = Math.hypot(coords.x - zone.x, coords.y - zone.y);
-                if (dist < zone.r && dist < minDist) { minDist = dist; clickedId = id; }
+                let tx = coords.x - zone.x;
+                let ty = coords.y - zone.y;
+                let rad = -zone.rot * Math.PI / 180;
+                
+                let rx = tx * Math.cos(rad) - ty * Math.sin(rad);
+                let ry = tx * Math.sin(rad) + ty * Math.cos(rad);
+                
+                let lx = rx / zone.scale;
+                let ly = ry / zone.scale;
+
+                if (lx >= zone.rect.x && lx <= zone.rect.x + zone.rect.w &&
+                    ly >= zone.rect.y && ly <= zone.rect.y + zone.rect.h) {
+                    
+                    let area = zone.rect.w * zone.rect.h; // Prefere selecionar itens menores se colidirem
+                    if (area < minArea) {
+                        minArea = area;
+                        clickedId = id;
+                    }
+                }
             });
 
             if (clickedId) {
                 openContextMenu(clickedId);
             } else {
-                // Clique fora de tudo
                 if (!e.target.closest('#contextMenu') && !e.target.closest('#btnCancelInteraction')) {
                     closeInteractions();
                 }
@@ -862,7 +922,7 @@
 
         function handlePointerMove(e) {
             if (!dragInfo.isDragging || !state.activeElement || !state.interactionMode) return;
-            e.preventDefault(); // Impede scroll da tela do celular enquanto arrastamos
+            e.preventDefault();
             
             const coords = getCoords(e);
             const t = state.transforms[state.activeElement];
@@ -872,13 +932,11 @@
                 t.y = dragInfo.initialValY + (coords.y - dragInfo.startY);
             } 
             else if (state.interactionMode === 'scale') {
-                // Mover mouse na diagonal (X + Inverso de Y) controla o zoom intuitivamente
                 const dx = coords.x - dragInfo.startX;
                 const dy = dragInfo.startY - coords.y; 
                 t.scale = Math.max(0.3, dragInfo.initialScale + ((dx + dy) * 0.003));
             } 
             else if (state.interactionMode === 'rotate') {
-                // Matemática de rotação calculando o ângulo desde o centro do elemento
                 const initialAngle = Math.atan2(dragInfo.startY - dragInfo.centerY, dragInfo.startX - dragInfo.centerX);
                 const currentAngle = Math.atan2(coords.y - dragInfo.centerY, coords.x - dragInfo.centerX);
                 const deltaAngle = (currentAngle - initialAngle) * (180 / Math.PI);
