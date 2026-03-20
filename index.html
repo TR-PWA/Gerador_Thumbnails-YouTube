@@ -30,11 +30,11 @@
         body { -webkit-tap-highlight-color: transparent; }
         
         /* Animação do Modal */
-        @keyframes slideUp {
-            from { transform: translateY(20px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
+        @keyframes scaleIn {
+            from { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }
+            to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
         }
-        .modal-animate { animation: slideUp 0.3s ease-out forwards; }
+        .menu-animate { animation: scaleIn 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
     </style>
 </head>
 <body class="bg-gray-950 text-gray-100 font-sans min-h-screen flex flex-col md:flex-row overflow-hidden">
@@ -87,15 +87,24 @@
             <hr class="border-gray-800 my-6" />
 
             <!-- FUNDO E IMAGEM -->
-            <div class="space-y-4 mb-8">
+            <div class="space-y-4 mb-6">
                 <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Imagem de Fundo</h2>
-                <button id="btnGenerateAI" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold py-3 px-4 rounded-lg shadow-lg flex items-center justify-center transition">
-                    <i data-lucide="wand-2" class="mr-2" id="ai-icon"></i>
-                    <span id="ai-text">Gerar Fundo com IA</span>
-                </button>
-                <div class="flex items-center space-x-2 mt-4">
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <label for="input-bgUpload" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-lg shadow cursor-pointer flex items-center justify-center transition text-sm">
+                        <i data-lucide="image-plus" class="mr-2 w-4 h-4"></i> Galeria
+                    </label>
+                    <input id="input-bgUpload" type="file" accept="image/*" class="hidden">
+                    
+                    <button id="btnGenerateAI" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold py-3 px-4 rounded-lg shadow flex items-center justify-center transition text-sm">
+                        <i data-lucide="wand-2" class="mr-2 w-4 h-4" id="ai-icon"></i>
+                        <span id="ai-text">Gerar IA</span>
+                    </button>
+                </div>
+                
+                <div class="flex items-center space-x-2 mt-2">
                     <span class="h-px bg-gray-800 flex-1"></span>
-                    <span class="text-xs text-gray-500 uppercase font-bold">OU</span>
+                    <span class="text-xs text-gray-500 uppercase font-bold">OU LINK</span>
                     <span class="h-px bg-gray-800 flex-1"></span>
                 </div>
                 <div class="flex space-x-2">
@@ -104,6 +113,18 @@
                         <i data-lucide="link" class="w-5 h-5"></i>
                     </button>
                 </div>
+            </div>
+
+            <hr class="border-gray-800 my-6" />
+
+            <!-- NOVA SEÇÃO: IMAGEM SOBREPOSTA -->
+            <div class="space-y-3 mb-8">
+                <h2 class="text-xs font-bold uppercase text-gray-500 tracking-wider">Imagem Sobreposta (Em frente)</h2>
+                <label for="input-overlayUpload" class="w-full bg-gray-700 hover:bg-gray-600 border border-gray-600 text-white font-bold py-3 px-4 rounded-lg shadow cursor-pointer flex items-center justify-center transition text-sm">
+                    <i data-lucide="layers" class="mr-2 w-4 h-4"></i> Adicionar PNG
+                </label>
+                <input id="input-overlayUpload" type="file" accept="image/*" class="hidden">
+                <button id="btnRemoveOverlay" class="hidden w-full text-xs text-red-400 hover:text-red-300 mt-2 text-center underline pb-2">Remover PNG</button>
             </div>
 
             <hr class="border-gray-800 my-6" />
@@ -122,8 +143,8 @@
                 </div>
 
                 <p class="text-xs text-gray-400 flex items-center bg-gray-800/50 p-2 rounded border border-gray-700">
-                    <i data-lucide="mouse-pointer-2" class="w-4 h-4 mr-2 text-blue-400 shrink-0"></i>
-                    Toque sobre qualquer texto na imagem para mover, rotacionar ou redimensionar!
+                    <i data-lucide="hand" class="w-4 h-4 mr-2 text-blue-400 shrink-0"></i>
+                    Toque sobre qualquer texto na imagem para acessar opções de Mover, Rotacionar ou Redimensionar arrastando na tela!
                 </p>
 
                 <button id="btnDownload" class="w-full bg-red-600 hover:bg-red-500 text-white font-black text-lg py-4 px-4 rounded-lg shadow-lg flex items-center justify-center transition mt-4 shadow-red-900/50 hover:shadow-red-500/50 mb-10">
@@ -134,51 +155,46 @@
     </div>
 
     <!-- ÁREA DE PREVIEW -->
-    <div class="flex-1 bg-gray-950 p-2 md:p-8 flex items-center justify-center relative overflow-hidden h-[50vh] md:h-screen order-1 md:order-2 touch-none">
+    <div id="canvasWrapper" class="flex-1 bg-gray-950 p-2 md:p-8 flex items-center justify-center relative overflow-hidden h-[50vh] md:h-screen order-1 md:order-2 touch-none">
         <div class="absolute inset-0 z-0 opacity-[0.03] pointer-events-none" style="background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px); background-size: 20px 20px;"></div>
         
+        <!-- Canvas -->
         <div class="w-full max-w-[1280px] aspect-video relative rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 z-10 bg-black cursor-crosshair">
-            <canvas id="thumbnailCanvas" width="1280" height="720" class="w-full h-full object-contain block"></canvas>
+            <canvas id="thumbnailCanvas" width="1280" height="720" style="touch-action: none;" class="w-full h-full object-contain block"></canvas>
         </div>
 
-        <!-- MODAL FLUTUANTE DE AJUSTE -->
-        <div id="transformModal" class="hidden absolute bottom-4 right-4 md:bottom-12 md:right-12 bg-gray-900/95 backdrop-blur-md border border-gray-600 p-5 rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] z-30 w-[300px] md:w-[320px] modal-animate">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="font-black text-white uppercase tracking-tight text-sm flex items-center">
-                    <i data-lucide="mouse-pointer-2" class="w-4 h-4 mr-2 text-red-500"></i>
-                    Ajustar: <span id="modal-title" class="ml-1">Texto</span>
-                </h3>
-                <button id="btnCloseModal" class="text-gray-400 hover:text-white bg-gray-800 rounded-full p-1 transition"><i data-lucide="x" class="w-4 h-4"></i></button>
-            </div>
-            
-            <div class="space-y-4">
-                <div>
-                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">X (Horizontal)</label><span id="val-x" class="text-xs text-gray-500">0</span></div>
-                    <input id="range-x" type="range" min="-200" max="1480" class="w-full accent-red-500">
-                </div>
-                <div>
-                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">Y (Vertical)</label><span id="val-y" class="text-xs text-gray-500">0</span></div>
-                    <input id="range-y" type="range" min="-200" max="920" class="w-full accent-red-500">
-                </div>
-                <div>
-                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">Rotação</label><span id="val-rot" class="text-xs text-gray-500">0°</span></div>
-                    <input id="range-rot" type="range" min="-180" max="180" class="w-full accent-red-500">
-                </div>
-                <div>
-                    <div class="flex justify-between"><label class="text-xs text-gray-400 font-bold mb-1">Escala</label><span id="val-scale" class="text-xs text-gray-500">1.0x</span></div>
-                    <input id="range-scale" type="range" min="0.3" max="3" step="0.1" class="w-full accent-red-500">
-                </div>
-            </div>
-            
-            <button id="btnResetTransform" class="mt-5 w-full bg-gray-800 hover:bg-gray-700 text-xs font-bold py-2 rounded text-gray-300 transition">
-                VOLTAR POSIÇÃO ORIGINAL
+        <!-- MODO INTERATIVO: DICA AO USUÁRIO -->
+        <div id="interactionTooltip" class="hidden absolute top-6 left-1/2 transform -translate-x-1/2 bg-blue-600/95 backdrop-blur-md text-white px-6 py-3 rounded-full text-sm font-bold z-40 shadow-xl pointer-events-none flex items-center shadow-blue-900/50 ring-2 ring-blue-400">
+            <i id="tooltipIcon" data-lucide="move" class="mr-2 w-5 h-5"></i>
+            <span id="tooltipText">Arraste para mover</span>
+        </div>
+
+        <!-- MENU DE CONTEXTO (Aparece ao clicar num elemento) -->
+        <div id="contextMenu" class="hidden absolute top-1/2 left-1/2 bg-gray-900/95 backdrop-blur-md border border-gray-600 p-2 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.7)] z-40 flex space-x-2 menu-animate touch-none">
+            <button id="btnModeMove" class="p-3 bg-gray-800 hover:bg-blue-600 rounded-lg text-white flex flex-col items-center justify-center transition w-20 h-20 active:scale-95">
+                <i data-lucide="move" class="mb-2 w-6 h-6"></i><span class="text-[10px] font-bold uppercase tracking-wider">Mover</span>
+            </button>
+            <button id="btnModeScale" class="p-3 bg-gray-800 hover:bg-green-600 rounded-lg text-white flex flex-col items-center justify-center transition w-20 h-20 active:scale-95">
+                <i data-lucide="maximize" class="mb-2 w-6 h-6"></i><span class="text-[10px] font-bold uppercase tracking-wider">Tamanho</span>
+            </button>
+            <button id="btnModeRotate" class="p-3 bg-gray-800 hover:bg-purple-600 rounded-lg text-white flex flex-col items-center justify-center transition w-20 h-20 active:scale-95">
+                <i data-lucide="rotate-cw" class="mb-2 w-6 h-6"></i><span class="text-[10px] font-bold uppercase tracking-wider">Girar</span>
+            </button>
+            <div class="w-px bg-gray-700 my-1 mx-1"></div>
+            <button id="btnModeReset" class="p-3 bg-gray-800 hover:bg-red-600 rounded-lg text-white flex flex-col items-center justify-center transition w-20 h-20 active:scale-95">
+                <i data-lucide="rotate-ccw" class="mb-2 w-6 h-6"></i><span class="text-[10px] font-bold uppercase tracking-wider">Resetar</span>
             </button>
         </div>
+
+        <!-- BOTÃO CONCLUIR EDIÇÃO LIVRE -->
+        <button id="btnCancelInteraction" class="hidden absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-gray-800/95 hover:bg-gray-700 backdrop-blur-md text-white px-8 py-4 rounded-full text-sm font-bold z-40 shadow-2xl border border-gray-600 active:scale-95 transition-transform flex items-center">
+            <i data-lucide="check-circle-2" class="mr-2 w-5 h-5 text-green-400"></i> Concluir Edição
+        </button>
+
     </div>
 
     <script>
         // --- 1. CONFIGURAÇÃO PWA ---
-        // Criação de um ícone genérico em Base64 para o PWA (Uma logo vermelha com texto 'TP')
         const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" fill="#111827"/><rect x="64" y="64" width="384" height="384" rx="64" fill="#dc2626"/><text x="50%" y="50%" font-family="Arial, sans-serif" font-weight="bold" font-size="200" fill="white" text-anchor="middle" dominant-baseline="central">TP</text></svg>`;
         const iconBase64 = `data:image/svg+xml;base64,${btoa(iconSvg)}`;
         
@@ -193,27 +209,19 @@
             "icons": [{"src": iconBase64, "sizes": "512x512", "type": "image/svg+xml"}]
         };
         
-        // Injetar Manifest
         const manifestBlob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
         document.getElementById('manifest-link').href = URL.createObjectURL(manifestBlob);
 
-        // Injetar Service Worker Básico (Necessário para prompts de instalação)
         const swCode = `
             self.addEventListener('install', e => self.skipWaiting());
             self.addEventListener('activate', e => e.waitUntil(clients.claim()));
-            self.addEventListener('fetch', e => {
-                // Cache simples apenas para cumprir requisito PWA
-                e.respondWith(fetch(e.request).catch(() => new Response('Offline')));
-            });
+            self.addEventListener('fetch', e => { e.respondWith(fetch(e.request).catch(() => new Response('Offline'))); });
         `;
         const swBlob = new Blob([swCode], {type: 'application/javascript'});
         const swUrl = URL.createObjectURL(swBlob);
 
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register(swUrl).catch(console.warn);
-        }
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register(swUrl).catch(console.warn);
 
-        // Prompt de Instalação Customizado
         let deferredPrompt;
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
@@ -223,9 +231,7 @@
             installBtn.addEventListener('click', async () => {
                 deferredPrompt.prompt();
                 const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                    installBtn.classList.add('hidden');
-                }
+                if (outcome === 'accepted') installBtn.classList.add('hidden');
                 deferredPrompt = null;
             });
         });
@@ -254,14 +260,19 @@
             hl2: '2024',
             bgUrl: '',
             bgImageObj: null,
+            overlayImgObj: null, // Novo estado para PNG solto
             currentStyle: 0,
             isLoadingAi: false,
+            
+            // Novos Estados para o Modo de Arrasto Livre (Direct Manipulation)
             activeElement: null,
+            interactionMode: null, // 'move', 'scale', 'rotate'
             transforms: {
                 main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-                hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 }
+                hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                overlay: { active: false, x: 0, y: 0, rot: 0, scale: 1 } // Transforma do PNG solto
             }
         };
 
@@ -278,14 +289,7 @@
             hl2: document.getElementById('input-hl2'),
             customUrl: document.getElementById('input-customUrl')
         };
-        const ranges = {
-            x: document.getElementById('range-x'),
-            y: document.getElementById('range-y'),
-            rot: document.getElementById('range-rot'),
-            scale: document.getElementById('range-scale')
-        };
 
-        // Inicialização de Valores
         inputs.textMain.value = state.textMain;
         inputs.textSub.value = state.textSub;
         inputs.hl1.value = state.hl1;
@@ -311,15 +315,16 @@
             document.getElementById('style-counter').innerText = state.currentStyle + 1;
             document.getElementById('style-name').innerText = thumbnailStyles[state.currentStyle].name;
             
-            // Reset transforms
+            // Reset transforms ao mudar de estilo (Preserva a posição do PNG sobreposto se houver)
+            const prevOverlay = state.transforms.overlay;
             state.transforms = {
                 main: { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 sub:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
                 hl1:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
-                hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 }
+                hl2:  { active: false, x: 0, y: 0, rot: 0, scale: 1 },
+                overlay: prevOverlay
             };
-            closeModal();
-            drawCanvas();
+            closeInteractions();
         }
 
         // Renderização do Canvas
@@ -360,6 +365,47 @@
                     ctx.rotate(Math.PI / 6);
                     ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(width, -100); ctx.lineTo(width, 100); ctx.fill();
                 }
+                ctx.restore();
+            }
+
+            // --- DESENHAR IMAGEM SOBREPOSTA (PNG LIVRE) ---
+            if (state.overlayImgObj) {
+                // Centraliza inicialmente
+                defaultPositions.overlay = { x: width/2, y: height/2, rot: 0, scale: 1 };
+                
+                const p = state.transforms.overlay.active ? state.transforms.overlay : defaultPositions.overlay;
+                
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rot * Math.PI / 180);
+                ctx.scale(p.scale, p.scale);
+                
+                const imgW = state.overlayImgObj.width;
+                const imgH = state.overlayImgObj.height;
+                
+                // Reduz proporcionalmente se a imagem subida for gigante (ex: foto em 4k)
+                let baseScale = 1;
+                if (imgW > width * 0.7 || imgH > height * 0.7) {
+                    baseScale = Math.min((width * 0.7) / imgW, (height * 0.7) / imgH);
+                }
+                
+                const drawW = imgW * baseScale;
+                const drawH = imgH * baseScale;
+                
+                // Sombra para destacar personagem do fundo
+                ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                ctx.shadowBlur = 30;
+                
+                // Desenha perfeitamente centralizada em seu próprio eixo
+                ctx.drawImage(state.overlayImgObj, -drawW/2, -drawH/2, drawW, drawH);
+                
+                // Salva zona de clique circular para o menu flutuante funcionar nela
+                hitZones.overlay = {
+                    x: p.x,
+                    y: p.y,
+                    r: (Math.max(drawW, drawH) / 2 * p.scale) + 20 
+                };
+                
                 ctx.restore();
             }
 
@@ -487,16 +533,15 @@
                 ctx.shadowColor = 'transparent'; ctx.fillStyle = color; ctx.fillText(data.text, localX, textY);
             };
 
+            // Desenhar os elementos
             if (state.textMain && mainLinesData.length > 0) {
                 const p = getProps('main');
                 ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot * Math.PI / 180); ctx.scale(p.scale, p.scale);
                 
-                let currentLocalY = 0;
-                let maxW = 0;
+                let currentLocalY = 0; let maxW = 0;
                 mainLinesData.forEach(data => {
                     drawLine(data, style.palette.main, style.palette.box, false, currentLocalY, align);
-                    maxW = Math.max(maxW, data.metrics.width);
-                    currentLocalY += data.advanceY;
+                    maxW = Math.max(maxW, data.metrics.width); currentLocalY += data.advanceY;
                 });
 
                 let cx = align === 'left' ? maxW/2 : align === 'right' ? -maxW/2 : 0;
@@ -549,22 +594,23 @@
             drawInteractiveBadge(state.hl1, 'hl1', 1);
             drawInteractiveBadge(state.hl2, 'hl2', 0.9);
 
-            if (state.activeElement && hitZones[state.activeElement]) {
+            // Desenhar Indicador de Seleção apenas se NÃO estivermos no meio de um modo de interação para deixar limpo
+            if (state.activeElement && hitZones[state.activeElement] && !state.interactionMode) {
                 const hz = hitZones[state.activeElement];
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
                 ctx.lineWidth = 4;
                 ctx.setLineDash([15, 10]);
-                ctx.strokeStyle = '#FF3366';
+                ctx.strokeStyle = '#3b82f6'; // Azul moderno
                 ctx.stroke();
-                ctx.fillStyle = 'rgba(255, 51, 102, 0.1)';
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.1)';
                 ctx.fill();
                 ctx.restore();
             }
         }
 
-        // --- INTERAÇÕES DA UI ---
+        // --- INTERAÇÕES DA UI (BÁSICAS) ---
         
         ['textMain', 'textSub', 'hl1', 'hl2'].forEach(key => {
             inputs[key].addEventListener('input', (e) => {
@@ -583,7 +629,46 @@
             updateStyleUI();
         });
 
-        // Controle de Fundo
+        // --- SISTEMA DE UPLOADS (GALERIA) ---
+        
+        // Upload para Imagem de Fundo
+        document.getElementById('input-bgUpload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => loadBgImage(event.target.result);
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Upload para Imagem Sobreposta (PNG)
+        document.getElementById('input-overlayUpload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        state.overlayImgObj = img;
+                        state.transforms.overlay = { active: false, x: 0, y: 0, rot: 0, scale: 1 };
+                        document.getElementById('btnRemoveOverlay').classList.remove('hidden');
+                        drawCanvas();
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Botão de Remover a Imagem Sobreposta
+        document.getElementById('btnRemoveOverlay').addEventListener('click', () => {
+            state.overlayImgObj = null;
+            document.getElementById('input-overlayUpload').value = '';
+            document.getElementById('btnRemoveOverlay').classList.add('hidden');
+            if (state.activeElement === 'overlay') closeInteractions();
+            drawCanvas();
+        });
+
         function loadBgImage(url) {
             if (!url) { state.bgImageObj = null; drawCanvas(); return; }
             const img = new Image();
@@ -598,10 +683,9 @@
             if(url) loadBgImage(url);
         });
 
-        document.getElementById('btnGenerateAI').addEventListener('click', async () => {
+        document.getElementById('btnGenerateAI').addEventListener('click', async () => { /* ... (IA inalterada) ... */
             if (!state.textMain) { showMessage('error', "Digite o Texto Principal para a IA ter referência."); return; }
             if (state.isLoadingAi) return;
-            
             state.isLoadingAi = true;
             document.getElementById('ai-icon').setAttribute('data-lucide', 'loader-2');
             document.getElementById('ai-icon').classList.add('animate-spin');
@@ -625,9 +709,7 @@
                             break;
                         } else throw new Error("Formato de resposta inválido");
                     } catch (e) {
-                        lastError = e;
-                        await new Promise(r => setTimeout(r, delay));
-                        delay *= 2;
+                        lastError = e; await new Promise(r => setTimeout(r, delay)); delay *= 2;
                     }
                 }
                 if (result) loadBgImage(result);
@@ -643,14 +725,9 @@
             }
         });
 
-        // Download
         document.getElementById('btnDownload').addEventListener('click', () => {
             try {
-                // Remove a seleção antes de baixar
-                state.activeElement = null; 
-                closeModal();
-                drawCanvas(); 
-                
+                closeInteractions(); // Limpa as marcas antes de baixar
                 setTimeout(() => {
                     const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
                     const link = document.createElement('a');
@@ -659,93 +736,178 @@
                     link.click();
                     showMessage('success', "Download iniciado!");
                 }, 100);
-            } catch (e) {
-                showMessage('error', "Erro ao salvar. Pode ser problema de CORS na imagem carregada via URL.");
-            }
+            } catch (e) { showMessage('error', "Erro ao salvar. Pode ser problema de CORS na imagem carregada via URL."); }
         });
 
-        // --- SISTEMA DE CLIQUE E TRANSFORMAÇÃO (TOUCH/MOUSE) ---
-        const modal = document.getElementById('transformModal');
+
+        // --- 3. NOVA MÁGICA DE MANIPULAÇÃO DIRETA (TOUCH/MOUSE) ---
         
-        function openModal(id) {
+        let dragInfo = { isDragging: false, startX: 0, startY: 0, initialValX: 0, initialValY: 0, initialRot: 0, initialScale: 0, centerX: 0, centerY: 0 };
+        const contextMenu = document.getElementById('contextMenu');
+        const tooltip = document.getElementById('interactionTooltip');
+        const btnCancel = document.getElementById('btnCancelInteraction');
+
+        function getCoords(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY,
+                clientX, clientY
+            };
+        }
+
+        function openContextMenu(id) {
             state.activeElement = id;
             if (!state.transforms[id].active) {
                 state.transforms[id] = { ...defaultPositions[id], active: true };
             }
+            state.interactionMode = null;
             
-            const titles = { main: 'Texto Principal', sub: 'Sub-Texto', hl1: 'Destaque 1', hl2: 'Destaque 2' };
-            document.getElementById('modal-title').innerText = titles[id];
+            contextMenu.classList.remove('hidden');
+            tooltip.classList.add('hidden');
+            btnCancel.classList.add('hidden');
             
-            updateSlidersFromState();
-            modal.classList.remove('hidden');
-            drawCanvas();
+            drawCanvas(); // Mostrar marcação
         }
 
-        function closeModal() {
+        function closeInteractions() {
             state.activeElement = null;
-            modal.classList.add('hidden');
-            drawCanvas();
+            state.interactionMode = null;
+            contextMenu.classList.add('hidden');
+            tooltip.classList.add('hidden');
+            btnCancel.classList.add('hidden');
+            drawCanvas(); // Remover marcações
         }
 
-        document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+        function setInteractionMode(mode) {
+            state.interactionMode = mode;
+            contextMenu.classList.add('hidden');
+            tooltip.classList.remove('hidden');
+            btnCancel.classList.remove('hidden');
 
-        function updateSlidersFromState() {
-            if(!state.activeElement) return;
-            const t = state.transforms[state.activeElement];
-            ranges.x.value = t.x; document.getElementById('val-x').innerText = Math.round(t.x);
-            ranges.y.value = t.y; document.getElementById('val-y').innerText = Math.round(t.y);
-            ranges.rot.value = t.rot; document.getElementById('val-rot').innerText = Math.round(t.rot) + '°';
-            ranges.scale.value = t.scale; document.getElementById('val-scale').innerText = t.scale.toFixed(1) + 'x';
+            const textEl = document.getElementById('tooltipText');
+            const iconEl = document.getElementById('tooltipIcon');
+
+            if (mode === 'move') {
+                textEl.innerText = "Arraste na tela para Mover";
+                iconEl.setAttribute('data-lucide', 'move');
+            } else if (mode === 'scale') {
+                textEl.innerText = "Arraste na tela para Mudar Tamanho";
+                iconEl.setAttribute('data-lucide', 'maximize');
+            } else if (mode === 'rotate') {
+                textEl.innerText = "Arraste em círculo para Girar";
+                iconEl.setAttribute('data-lucide', 'rotate-cw');
+            }
+            lucide.createIcons();
+            drawCanvas(); // Redesenhar para ocultar o anel de seleção enquanto arrasta
         }
 
-        ['x', 'y', 'rot', 'scale'].forEach(axis => {
-            ranges[axis].addEventListener('input', (e) => {
-                if(!state.activeElement) return;
-                state.transforms[state.activeElement][axis] = parseFloat(e.target.value);
-                updateSlidersFromState();
-                drawCanvas();
-            });
+        // Listeners dos Botões do Menu Contextual
+        document.getElementById('btnModeMove').addEventListener('click', () => setInteractionMode('move'));
+        document.getElementById('btnModeScale').addEventListener('click', () => setInteractionMode('scale'));
+        document.getElementById('btnModeRotate').addEventListener('click', () => setInteractionMode('rotate'));
+        
+        document.getElementById('btnModeReset').addEventListener('click', () => {
+            if (state.activeElement) {
+                state.transforms[state.activeElement] = { active: false, x: 0, y: 0, rot: 0, scale: 1 };
+            }
+            closeInteractions();
         });
 
-        document.getElementById('btnResetTransform').addEventListener('click', () => {
-            if(!state.activeElement) return;
-            state.transforms[state.activeElement] = { active: false, x: 0, y: 0, rot: 0, scale: 1 };
-            closeModal();
-        });
+        document.getElementById('btnCancelInteraction').addEventListener('click', closeInteractions);
 
-        canvas.addEventListener('click', (e) => {
-            const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / rect.width;
-            const scaleY = canvas.height / rect.height;
+        // Funções de Eventos do Mouse/Touch
+        function handlePointerDown(e) {
+            const coords = getCoords(e);
             
-            // Suporte para touch (celular) ou click (mouse)
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-            
-            const mouseX = (clientX - rect.left) * scaleX;
-            const mouseY = (clientY - rect.top) * scaleY;
+            // Se já escolhemos a ferramenta, inicia o arrasto!
+            if (state.interactionMode && state.activeElement) {
+                dragInfo.isDragging = true;
+                dragInfo.startX = coords.x;
+                dragInfo.startY = coords.y;
+                
+                const t = state.transforms[state.activeElement];
+                dragInfo.initialValX = t.x;
+                dragInfo.initialValY = t.y;
+                dragInfo.initialRot = t.rot;
+                dragInfo.initialScale = t.scale;
+                
+                // Salvamos o centro do elemento para ajudar na rotação matemática
+                dragInfo.centerX = hitZones[state.activeElement]?.x || 0;
+                dragInfo.centerY = hitZones[state.activeElement]?.y || 0;
+                return;
+            }
 
+            // Se não estamos num modo de ferramenta, faz a detecção de clique em elementos
             let clickedId = null;
             let minDist = Infinity;
-
             Object.entries(hitZones).forEach(([id, zone]) => {
-                const dist = Math.hypot(mouseX - zone.x, mouseY - zone.y);
-                if (dist < zone.r && dist < minDist) {
-                    minDist = dist;
-                    clickedId = id;
-                }
+                const dist = Math.hypot(coords.x - zone.x, coords.y - zone.y);
+                if (dist < zone.r && dist < minDist) { minDist = dist; clickedId = id; }
             });
 
-            if (clickedId) openModal(clickedId);
-            else closeModal();
-        });
-        
-        // Ativar suporte a toque real no canvas
+            if (clickedId) {
+                openContextMenu(clickedId);
+            } else {
+                // Clique fora de tudo
+                if (!e.target.closest('#contextMenu') && !e.target.closest('#btnCancelInteraction')) {
+                    closeInteractions();
+                }
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (!dragInfo.isDragging || !state.activeElement || !state.interactionMode) return;
+            e.preventDefault(); // Impede scroll da tela do celular enquanto arrastamos
+            
+            const coords = getCoords(e);
+            const t = state.transforms[state.activeElement];
+
+            if (state.interactionMode === 'move') {
+                t.x = dragInfo.initialValX + (coords.x - dragInfo.startX);
+                t.y = dragInfo.initialValY + (coords.y - dragInfo.startY);
+            } 
+            else if (state.interactionMode === 'scale') {
+                // Mover mouse na diagonal (X + Inverso de Y) controla o zoom intuitivamente
+                const dx = coords.x - dragInfo.startX;
+                const dy = dragInfo.startY - coords.y; 
+                t.scale = Math.max(0.3, dragInfo.initialScale + ((dx + dy) * 0.003));
+            } 
+            else if (state.interactionMode === 'rotate') {
+                // Matemática de rotação calculando o ângulo desde o centro do elemento
+                const initialAngle = Math.atan2(dragInfo.startY - dragInfo.centerY, dragInfo.startX - dragInfo.centerX);
+                const currentAngle = Math.atan2(coords.y - dragInfo.centerY, coords.x - dragInfo.centerX);
+                const deltaAngle = (currentAngle - initialAngle) * (180 / Math.PI);
+                t.rot = dragInfo.initialRot + deltaAngle;
+            }
+            
+            drawCanvas();
+        }
+
+        function handlePointerUp() {
+            dragInfo.isDragging = false;
+        }
+
+        // Atribuição de Eventos
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
         canvas.addEventListener('touchstart', (e) => {
-           // Evita rolagem da tela ao tentar clicar no canvas no celular
            if(e.target === canvas) e.preventDefault(); 
-           canvas.click(e); // Redireciona para o handler de click
+           handlePointerDown(e);
         }, {passive: false});
+        
+        window.addEventListener('touchmove', (e) => {
+           if(dragInfo.isDragging) e.preventDefault();
+           handlePointerMove(e);
+        }, {passive: false});
+        
+        window.addEventListener('touchend', handlePointerUp);
 
         // Iniciar
         lucide.createIcons();
